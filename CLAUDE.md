@@ -41,6 +41,19 @@ Commit the bump as `Version X.Y.Z+N: <what it ships>`.
 
 ## Archiving after a simulator build
 
+Not re-verified since the move to Flutter 3.50 (2026-12-05). That version
+no longer writes `build/native_assets/ios/`: a release build puts the
+framework in `build/ios/Release-iphoneos/native_assets/`, a folder named
+for the SDK, so the simulator mix-up below may be gone. Until an archive
+made after a simulator build has been uploaded and accepted, keep running
+the recipe, and check the new path:
+
+```bash
+otool -l build/ios/Release-iphoneos/native_assets/objective_c.framework/objective_c | grep platform
+```
+
+What follows describes Flutter 3.38.
+
 Flutter keeps the native-asset frameworks it builds for Dart packages
 (today just `objective_c`, pulled in by `path_provider_foundation`) in
 `build/native_assets/ios/`, and that cache is not keyed by SDK. After any

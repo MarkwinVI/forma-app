@@ -8,7 +8,10 @@ plugins {
 
 android {
     namespace = "co.tryforma.app"
-    compileSdk = flutter.compileSdkVersion
+    // flutter_local_notifications 23 compiles against 37; Flutter's own
+    // default is still 36. Go back to flutter.compileSdkVersion once that
+    // catches up.
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
