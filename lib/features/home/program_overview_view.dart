@@ -20,12 +20,9 @@ import '../../data/services/progress_service.dart';
 import '../../data/services/skill_track_service.dart';
 import '../../data/services/training_program_service.dart';
 import '../../data/services/training_schedule_service.dart';
-import '../progress/skill_wheel_data.dart';
 import 'equipment_picker.dart';
 import 'program_day_items.dart';
 import 'program_faq.dart';
-import 'program_skill_trees_section.dart';
-import 'program_skill_wheel_view.dart';
 import 'program_week_strip.dart';
 import 'program_workout_editor_view.dart';
 
@@ -205,7 +202,7 @@ class _ProgramOverviewViewState extends State<ProgramOverviewView> {
     await _saveLogic(
       frequencyPerWeek: days,
       setupAnswers: {...setup, 'days_per_week': days},
-      toast: 'Sessions per week updated',
+      toast: 'Frequency updated',
     );
     AnalyticsService.capture('program_schedule_changed', properties: {
       'days_per_week': days,
@@ -469,36 +466,6 @@ class _ProgramOverviewViewState extends State<ProgramOverviewView> {
     });
   }
 
-  /// Opens the skill-tree map (the editable wheel), then re-reads progress
-  /// and tracks — a progression started, moved, or stopped there must show
-  /// here the moment the user comes back.
-  Future<void> _openSkillWheel({String? initialCategoryId}) async {
-    await Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => ProgramSkillWheelView(
-          initialCategoryId: initialCategoryId,
-        ),
-      ),
-    );
-    if (!mounted) return;
-
-    final userId = AuthService().currentUser?.id;
-    if (userId != null) {
-      try {
-        final rows = await ProgressService().fetchAll(userId);
-        if (!mounted) return;
-        setState(() {
-          _progressOverrides.addAll({
-            for (final row in rows) row.exerciseId: row.status,
-          });
-        });
-      } catch (error, stackTrace) {
-        debugPrint('Failed to refresh progress: $error\n$stackTrace');
-      }
-    }
-    await _loadSkillTracks();
-  }
-
   @override
   Widget build(BuildContext context) {
     final programType = _logic.program.programType;
@@ -564,6 +531,16 @@ class _ProgramOverviewViewState extends State<ProgramOverviewView> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    // The workouts are what this page is opened for, so they
+                    // lead; the settings that shape them follow.
+                    const _ProgramSectionLabel('Workouts', top: 28),
+                    for (var i = 0; i < workouts.length; i++)
+                      _WorkoutTypeRow(
+                        sessionType: workouts[i].sessionType,
+                        exerciseCount: workouts[i].items.length,
+                        onTap: () =>
+                            _openWorkoutEditor(workouts[i].sessionType),
+                      ),
                     const _ProgramSectionLabel('Your program'),
                     _ProgramRow(
                       label: 'Equipment',
@@ -571,8 +548,8 @@ class _ProgramOverviewViewState extends State<ProgramOverviewView> {
                       onTap: _openEquipmentSheet,
                     ),
                     _ProgramRow(
-                      label: 'Sessions per week',
-                      value: '$_trainingDaysPerWeek',
+                      label: 'Frequency',
+                      value: '$_trainingDaysPerWeek× a week',
                       onTap: _openDaysSheet,
                     ),
                     _ProgramRow(
@@ -610,29 +587,6 @@ class _ProgramOverviewViewState extends State<ProgramOverviewView> {
                             onTap: () => _openAdjustSheet(track),
                           ),
                     ],
-                    const _ProgramSectionLabel('Skill trees'),
-                    ProgramSkillTreesCard(
-                      families: buildWheelFamilies(
-                        progressMap: _progress,
-                        skillTracks: _skillTracks,
-                      ),
-                      activeCategoryIds: {
-                        for (final track in _skillTracks)
-                          if (track.included) track.skillCategoryId,
-                      },
-                      lockedCategoryIds:
-                          computeTreeLocks(_progress).keys.toSet(),
-                      onOpen: _openSkillWheel,
-                    ),
-                    const _ProgramSectionLabel('Workouts'),
-                    for (var i = 0; i < workouts.length; i++)
-                      _WorkoutTypeRow(
-                        sessionType: workouts[i].sessionType,
-                        timesPerWeek: workouts[i].weekdays.length,
-                        last: i == workouts.length - 1,
-                        onTap: () =>
-                            _openWorkoutEditor(workouts[i].sessionType),
-                      ),
                     const _ProgramSectionLabel('About the program'),
                     for (var i = 0; i < kProgramFaq.length; i++)
                       _FaqRow(
@@ -664,8 +618,12 @@ class _ProgramSectionLabel extends StatelessWidget {
   final String? action;
   final VoidCallback? onAction;
 
+  /// Space above the label — the first section sits closer to the title.
+  final double top;
+
   const _ProgramSectionLabel(
     this.label, {
+    this.top = 34,
     this.sub,
     this.action,
     this.onAction,
@@ -674,7 +632,7 @@ class _ProgramSectionLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(top: 34, bottom: 6),
+      padding: EdgeInsets.only(top: top, bottom: 6),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -757,19 +715,20 @@ class _ProgramRow extends StatelessWidget {
         ),
         child: Row(
           children: [
-            Expanded(
-              child: Text(
-                label,
-                style: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.textPrimary,
-                  letterSpacing: -0.16,
-                ),
+            // The label takes what it needs and the value the rest, set
+            // against the right edge — an even split left the value and its
+            // chevron stranded mid-row.
+            Text(
+              label,
+              style: const TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w600,
+                color: AppColors.textPrimary,
+                letterSpacing: -0.16,
               ),
             ),
             const SizedBox(width: 12),
-            Flexible(
+            Expanded(
               child: Text(
                 value,
                 maxLines: 1,
@@ -794,61 +753,82 @@ class _ProgramRow extends StatelessWidget {
   }
 }
 
-/// One row per workout TYPE. Tapping it edits the single exercise list that
-/// every scheduled day shares — no remembering which day you're editing.
+/// One card per workout TYPE. Tapping it edits the single exercise list
+/// that every scheduled day shares — no remembering which day you're
+/// editing. How often it runs is the Frequency setting's to say; the card
+/// says how much is in it.
 class _WorkoutTypeRow extends StatelessWidget {
   final TrainingSessionType sessionType;
-  final int timesPerWeek;
-  final bool last;
+  final int exerciseCount;
   final VoidCallback onTap;
 
   const _WorkoutTypeRow({
     required this.sessionType,
-    required this.timesPerWeek,
-    required this.last,
+    required this.exerciseCount,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    return _ProgramContentRow(
-      last: last,
-      onTap: onTap,
-      child: Row(
-        children: [
-          ProgramTypeNode(sessionType: sessionType),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              programWorkoutDayName(sessionType),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.w800,
-                color: AppColors.textPrimary,
-                letterSpacing: -0.4,
-                height: 1.15,
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Pressable(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(16, 16, 14, 16),
+          decoration: BoxDecoration(
+            color: AppColors.surface,
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Row(
+            children: [
+              ProgramTypeNode(sessionType: sessionType, size: 34),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      programWorkoutDayName(sessionType),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textPrimary,
+                        letterSpacing: -0.3,
+                        height: 1.2,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      exerciseCount == 1
+                          ? '1 exercise'
+                          : '$exerciseCount exercises',
+                      style: const TextStyle(
+                        fontSize: 13.5,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
+              const SizedBox(width: 12),
+              const Icon(
+                Icons.chevron_right_rounded,
+                size: 18,
+                color: AppColors.textMuted,
+              ),
+            ],
           ),
-          const SizedBox(width: 10),
-          Text(
-            '$timesPerWeek× week',
-            style: const TextStyle(
-              fontFamily: 'RobotoMono',
-              fontSize: 12.5,
-              fontWeight: FontWeight.w700,
-              color: AppColors.textSecondary,
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
 }
 
-/// One "about the program" question — the answer lives in its sheet.
+/// One "about the program" question — the answer lives in its sheet. A
+/// reference link, so it is set quieter than the settings above it.
 class _FaqRow extends StatelessWidget {
   final String question;
   final bool last;
@@ -862,45 +842,11 @@ class _FaqRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return _ProgramContentRow(
-      last: last,
-      onTap: onTap,
-      child: Text(
-        question,
-        // The same type the question takes as the sheet's title once it is
-        // open, so opening one reads as the row growing rather than a new
-        // headline replacing it.
-        style: const TextStyle(
-          fontSize: 17.5,
-          fontWeight: FontWeight.w700,
-          color: AppColors.textPrimary,
-          letterSpacing: -0.2,
-          height: 1.28,
-        ),
-      ),
-    );
-  }
-}
-
-/// The shape real content gets: a big name given room to breathe, a hairline
-/// under it, and a chevron into wherever it leads.
-class _ProgramContentRow extends StatelessWidget {
-  final Widget child;
-  final bool last;
-  final VoidCallback onTap;
-
-  const _ProgramContentRow({
-    required this.child,
-    required this.last,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
     return Pressable(
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.only(top: 20, bottom: 22),
+        constraints: const BoxConstraints(minHeight: 50),
+        padding: const EdgeInsets.symmetric(vertical: 14),
         decoration: BoxDecoration(
           border: last
               ? null
@@ -908,7 +854,18 @@ class _ProgramContentRow extends StatelessWidget {
         ),
         child: Row(
           children: [
-            Expanded(child: child),
+            Expanded(
+              child: Text(
+                question,
+                style: const TextStyle(
+                  fontSize: 15.5,
+                  fontWeight: FontWeight.w500,
+                  color: AppColors.textPrimary,
+                  letterSpacing: -0.1,
+                  height: 1.3,
+                ),
+              ),
+            ),
             const SizedBox(width: 12),
             const Icon(
               Icons.chevron_right_rounded,
@@ -1623,7 +1580,7 @@ class _DaysSheetState extends State<_DaysSheet> {
   @override
   Widget build(BuildContext context) {
     return SheetShell(
-      title: 'Sessions per week',
+      title: 'Frequency',
       sub: 'How many times you train each week',
       footer: PillButton(
         label: _dirty ? 'Save' : 'No changes yet',

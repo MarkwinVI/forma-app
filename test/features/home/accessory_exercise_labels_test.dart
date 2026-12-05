@@ -77,7 +77,7 @@ void main() {
     expect(find.text('Skill tree progression'), findsOneWidget);
     expect(
       find.text(
-        'Pick an exercise from a skill tree. It progresses automatically.',
+        'Add a new progression from a skill tree you’re not training yet.',
       ),
       findsOneWidget,
     );
@@ -88,16 +88,15 @@ void main() {
     );
   });
 
-  testWidgets("a progression's menu no longer offers Edit progression",
-      (tester) async {
+  testWidgets("a progression's menu offers Edit progression", (tester) async {
     await pumpEditor(tester);
 
-    await tester.tap(
-        find.bySemanticsLabel(RegExp('options', caseSensitive: false)).first);
+    // The first row is the pull-up step, the day's progression.
+    await tester.tap(find.bySemanticsLabel(RegExp('^Options for')).first);
     await tester.pumpAndSettle();
 
+    expect(find.text('Edit progression'), findsOneWidget);
     expect(find.text('Reorder exercises'), findsOneWidget);
     expect(find.text('Remove exercise'), findsOneWidget);
-    expect(find.text('Edit progression'), findsNothing);
   });
 }

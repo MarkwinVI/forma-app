@@ -5,16 +5,14 @@ import 'package:forma_app/data/models/skill_track_model.dart';
 import 'package:forma_app/data/models/training_program_model.dart';
 import 'package:forma_app/features/home/program_workout_editor_view.dart';
 
-/// Leaving the editor with unsaved edits asks first: keep editing is the
-/// default, discard really leaves. A clean editor pops without a word.
+/// Every edit to a workout saves itself: there is no Save to press, and
+/// leaving never asks about changes, because none are ever unsaved.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  setUpAll(() {});
-
   Future<void> pumpEditor(
     WidgetTester tester, {
-    Future<void> Function(Map<String, dynamic>)? onSave,
+    required Future<void> Function(Map<String, dynamic>) onSave,
   }) async {
     tester.view.physicalSize = const Size(900 * 3, 2400 * 3);
     tester.view.devicePixelRatio = 3;
@@ -42,7 +40,7 @@ void main() {
                           updatedAt: DateTime(2026, 8, 17),
                         ),
                       ],
-                      onSave: onSave ?? (_) async {},
+                      onSave: onSave,
                     ),
                   ),
                 ),
@@ -61,15 +59,7 @@ void main() {
   }
 
   Future<void> removeRow(WidgetTester tester, String name) async {
-    final row = find.ancestor(of: find.text(name), matching: find.byType(Row));
-    await tester.tap(
-      find
-          .descendant(
-            of: row.last,
-            matching: find.byIcon(Icons.more_horiz_rounded),
-          )
-          .first,
-    );
+    await tester.tap(find.bySemanticsLabel('Options for $name').first);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Remove exercise'));
     await tester.pumpAndSettle();
@@ -80,37 +70,60 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('a clean editor pops straight back', (tester) async {
-    await pumpEditor(tester);
+  testWidgets('an untouched editor saves nothing and pops straight back',
+      (tester) async {
+    var saves = 0;
+    await pumpEditor(tester, onSave: (_) async => saves++);
+
+    expect(find.text('Save Pull'), findsNothing);
     await tapBack(tester);
     expect(find.text('Open editor'), findsOneWidget);
-    expect(find.text('Discard changes?'), findsNothing);
+    expect(saves, 0);
   });
 
-  testWidgets('an edited editor asks, and Keep editing stays', (tester) async {
-    await pumpEditor(tester);
+  testWidgets('removing a row saves the list without it, with no button',
+      (tester) async {
+    final saved = <Map<String, dynamic>>[];
+    await pumpEditor(tester, onSave: (config) async => saved.add(config));
+
     await removeRow(tester, 'Face Pull');
     expect(find.text('Face Pull'), findsNothing);
+    expect(find.text('Save Pull'), findsNothing);
 
-    await tapBack(tester);
-    expect(find.text('Discard changes?'), findsOneWidget);
-    expect(find.text("Your edits to Pull haven't been saved."), findsOneWidget);
-
-    await tester.tap(find.text('Keep editing'));
-    await tester.pumpAndSettle();
-    expect(find.text('Discard changes?'), findsNothing);
-    expect(find.text('Open editor'), findsNothing);
-    expect(find.text('Save Pull'), findsOneWidget);
+    expect(saved, hasLength(1));
+    final day = programDayConfig(saved.single, TrainingSessionType.pull)!;
+    final names = [
+      for (final item in day['strength'] as List) (item as Map)['name'],
+    ];
+    expect(names, isNot(contains('Face Pull')));
+    expect(names, isNotEmpty);
   });
 
-  testWidgets('Discard leaves without saving', (tester) async {
-    var saved = false;
-    await pumpEditor(tester, onSave: (_) async => saved = true);
+  testWidgets('leaving after an edit asks nothing', (tester) async {
+    await pumpEditor(tester, onSave: (_) async {});
+
     await removeRow(tester, 'Face Pull');
     await tapBack(tester);
-    await tester.tap(find.text('Discard'));
-    await tester.pumpAndSettle();
+
+    expect(find.text('Discard changes?'), findsNothing);
     expect(find.text('Open editor'), findsOneWidget);
-    expect(saved, isFalse);
+  });
+
+  testWidgets('a save that fails says so and offers a retry', (tester) async {
+    var attempts = 0;
+    await pumpEditor(
+      tester,
+      onSave: (_) async {
+        attempts++;
+        if (attempts == 1) throw Exception('offline');
+      },
+    );
+
+    await removeRow(tester, 'Face Pull');
+    expect(find.textContaining("Couldn't save Pull"), findsOneWidget);
+
+    await tester.tap(find.text('Retry'));
+    await tester.pumpAndSettle();
+    expect(attempts, 2);
   });
 }

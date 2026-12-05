@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forma_app/core/widgets/tab_reset.dart';
-import 'package:forma_app/features/home/program_skill_trees_section.dart';
 import 'package:forma_app/features/progress/widgets/skill_wheel.dart';
 import 'package:forma_app/features/progress/widgets/skill_wheel_panels.dart';
 import 'package:forma_app/features/progress/widgets/skill_wheel_screen.dart';
@@ -46,7 +45,7 @@ Widget _host(Widget child) => MaterialApp(
     );
 
 /// Edit mode's hint strip over a focused tree.
-final _hint = find.textContaining('Tap the step you want to train');
+final _hint = find.textContaining('Choose the exercise you want to train');
 
 /// Edit mode's hint strip over the overview.
 final _overviewHint = find.text('Select the skill tree you wish to edit');
@@ -359,7 +358,7 @@ void main() {
       find.textContaining('Locked tree.', findRichText: true),
       findsOneWidget,
     );
-    expect(find.text('Tap the step you want to train.'), findsOneWidget);
+    expect(find.text('Choose the exercise you want to train.'), findsOneWidget);
     expect(find.text('Edit Squat'), findsOneWidget);
   });
 
@@ -382,7 +381,7 @@ void main() {
     // radio on every row — filled on the trained step.
     expect(find.text('Edit Pullups'), findsOneWidget);
     expect(
-      find.text('Tap the step you want to train.'),
+      find.text('Choose the exercise you want to train.'),
       findsOneWidget,
     );
     expect(find.byType(WheelStepRadio), findsNWidgets(3));
@@ -833,19 +832,6 @@ void main() {
     expect(find.text('Done'), findsNothing);
   });
 
-  testWidgets('program card is the plain door into the trees', (tester) async {
-    await tester.pumpWidget(_host(SingleChildScrollView(
-      child: ProgramSkillTreesCard(
-        families: _families(),
-        activeCategoryIds: const {'a', 'b'},
-        onOpen: () {},
-      ),
-    )));
-
-    expect(find.text('Edit Progression'), findsOneWidget);
-    expect(find.text('OPEN SKILL TREE MAP'), findsNothing);
-  });
-
   testWidgets(
       'the tab reset signal pulls a focused tree back out to the overview',
       (tester) async {
@@ -886,105 +872,71 @@ void main() {
     expect(reset.fire(), isFalse);
   });
 
-  group('adding a progression to a workout', () {
-    Widget screen({
-      void Function(WheelFamily, WheelNode)? onAddTrained,
-      String? initialCategoryId,
-    }) =>
+  group('one tree on its own', () {
+    Widget screen({bool adding = false, VoidCallback? onBack}) =>
         _host(SkillWheelScreen(
           families: _families(),
-          activeCategoryIds: const {'a', 'b'},
+          activeCategoryIds: const {'a'},
           editable: true,
           startEditing: true,
-          addingTo: 'Push Day',
-          initialCategoryId: initialCategoryId,
+          initialCategoryId: 'c',
+          isolatedTree: true,
+          exitOnTreeBack: true,
+          adding: adding,
           onTrainNode: (_, __) async => true,
           onStopTraining: (_) async => true,
-          onAddTrained: onAddTrained ?? (_, __) {},
           onOpenExercise: (_) {},
-          onBack: () {},
+          onBack: onBack ?? () {},
         ));
 
-    testWidgets('the overview says what it is for and lists idle trees first',
-        (tester) async {
+    testWidgets('opens on the tree with no overview first', (tester) async {
       await tester.pumpWidget(screen());
-      await tester.pump(const Duration(milliseconds: 800));
-
-      expect(find.text('Add progression'), findsOneWidget);
-      expect(
-        find.text('Select the skill tree to add an exercise from'),
-        findsOneWidget,
-      );
-      // There is no edit to finish here, so no pill to finish it with.
-      expect(find.text('Done'), findsNothing);
-      expect(find.text('Edit'), findsNothing);
-
-      // The idle trees lead the list; the running ones are further down,
-      // past what the panel has room to show.
-      expect(find.text('INACTIVE SKILL TREES'), findsOneWidget);
-      expect(find.text('Squat'), findsOneWidget);
+      // The very first frame: already the tree, its steps listed.
+      expect(find.text('Edit Squat'), findsOneWidget);
+      expect(find.text('Squat step 0'), findsOneWidget);
       expect(find.text('ACTIVE SKILL TREES'), findsNothing);
-      await tester.scrollUntilVisible(
-        find.text('ACTIVE SKILL TREES'),
-        120,
-        scrollable: find.byType(Scrollable).last,
-      );
-      expect(find.text('ACTIVE SKILL TREES'), findsOneWidget);
     });
 
-    testWidgets('search finds an exercise by name and opens its tree',
+    testWidgets('a vertical swipe does not move to another tree',
         (tester) async {
       await tester.pumpWidget(screen());
-      await tester.pump(const Duration(milliseconds: 800));
+      await tester.pump(const Duration(milliseconds: 100));
 
-      await tester.enterText(find.byType(TextField), 'squat step 2');
-      await tester.pump();
-
-      // One step matches; it names its tree underneath.
-      expect(find.text('Squat step 2'), findsOneWidget);
-      expect(find.text('Squat progression · Locked'), findsOneWidget);
-      expect(find.text('Squat step 1'), findsNothing);
-
-      await tester.tap(find.text('Squat step 2'));
+      await tester.drag(find.byType(SkillWheel), const Offset(0, -80));
       await _flyIn(tester);
+      expect(find.text('Edit Squat'), findsOneWidget);
 
-      // The search is gone and the tree is open, titled by its name.
-      expect(find.byType(TextField), findsNothing);
-      expect(find.text('Squat'), findsOneWidget);
-      expect(find.text('Tap the exercise to add to Push Day.'), findsOneWidget);
+      await tester.drag(find.byType(SkillWheel), const Offset(0, 80));
+      await _flyIn(tester);
+      expect(find.text('Edit Squat'), findsOneWidget);
+      expect(find.text('Squat step 0'), findsOneWidget);
     });
 
-    testWidgets('a search with no match says where accessories are added',
-        (tester) async {
-      await tester.pumpWidget(screen());
-      await tester.pump(const Duration(milliseconds: 800));
+    testWidgets('back leaves the screen', (tester) async {
+      var left = false;
+      await tester.pumpWidget(screen(onBack: () => left = true));
+      await tester.pump(const Duration(milliseconds: 100));
 
-      await tester.enterText(find.byType(TextField), 'bench press');
+      await tester.tap(find.bySemanticsLabel('Back'));
       await tester.pump();
-
-      expect(
-        find.textContaining('No exercise in your skill trees matches'),
-        findsOneWidget,
-      );
+      expect(left, isTrue);
     });
 
-    testWidgets('the exercise a tree already trains is added, not stopped',
+    testWidgets('adding, it is titled for adding, with the hint and no pill',
         (tester) async {
-      WheelNode? added;
-      await tester.pumpWidget(screen(
-        initialCategoryId: 'a',
-        onAddTrained: (_, node) => added = node,
-      ));
-      await _flyIn(tester);
+      await tester.pumpWidget(screen(adding: true));
+      await tester.pump(const Duration(milliseconds: 100));
 
-      await tester.tap(find.text('Pullups step 1'));
-      await _settle(tester);
-      expect(find.text('Add Pullups step 1 to Push Day?'), findsOneWidget);
-      expect(find.textContaining('Stop training'), findsNothing);
+      expect(find.text('Add Squat'), findsOneWidget);
+      expect(_hint, findsOneWidget);
+      expect(find.text('Done'), findsNothing);
 
-      await tester.tap(find.text('Add exercise'));
+      // Picking a step still asks the wheel's usual question.
+      await tester.tap(find.text('Squat step 0'));
       await _settle(tester);
-      expect(added?.exerciseId, 'a-1');
+      // (The fixture's Squat steps are all locked, so it is the jump-ahead
+      // wording.)
+      expect(find.text('Start Squat step 0?'), findsOneWidget);
     });
   });
 }

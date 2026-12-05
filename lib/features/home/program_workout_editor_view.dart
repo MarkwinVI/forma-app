@@ -4,7 +4,6 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../core/theme/app_colors.dart';
-import '../../core/widgets/loading_indicator.dart';
 import '../../core/widgets/polished.dart';
 import '../../core/widgets/reorder_exercises_page.dart';
 import '../../data/catalog/exercise_catalog.dart';
@@ -22,6 +21,7 @@ import '../../data/services/skill_track_service.dart';
 import '../../data/services/training_program_service.dart';
 import '../exercises/exercise_detail_view.dart';
 import '../exercises/exercise_picker_view.dart';
+import 'add_progression_view.dart';
 import 'program_day_items.dart';
 import 'program_skill_wheel_view.dart';
 
@@ -30,8 +30,9 @@ const _dangerRed = Color(0xFFFF6B57);
 
 /// Full-page editor for one workout type: the schedule is stated once at the
 /// top, then it's just the exercise list every scheduled day shares. Each row
-/// opens its own options — reorder, remove — and Add exercise asks which
-/// kind first: a skill tree's exercise, picked on the wheel, or an accessory,
+/// opens its own options — edit its progression, reorder, remove — every
+/// edit saves itself, and Add exercise asks which
+/// kind first: a skill tree's exercise, picked from the trees not in training, or an accessory,
 /// picked in the exercise search.
 class ProgramWorkoutEditorView extends StatefulWidget {
   final TrainingSessionType sessionType;
@@ -68,7 +69,18 @@ class _ProgramWorkoutEditorViewState extends State<ProgramWorkoutEditorView> {
   final _programService = TrainingProgramService();
 
   late List<ProgramDayItem> _items;
-  late String _initialSerialized;
+
+  /// The plan as last written, this workout's list included — what the next
+  /// save builds on and what a re-read of the day reads.
+  late Map<String, dynamic> _config = widget.sessionItemsConfig;
+
+  /// The list as last saved. A save that finds the list equal to it has
+  /// nothing to write.
+  late String _savedSerialized;
+
+  /// Saves run one after another: each edit queues one, and a queued save
+  /// writes whatever the list is by the time its turn comes.
+  Future<void> _saveChain = Future.value();
   bool _saving = false;
 
   /// Live copies of the parent's progress and tracks — re-fetched after the
@@ -82,9 +94,9 @@ class _ProgramWorkoutEditorViewState extends State<ProgramWorkoutEditorView> {
 
   String get _typeName => programWorkoutTypeName(widget.sessionType);
 
-  /// The exercise ids the editor opened with, in order — what a saved edit
-  /// is measured against.
-  late List<String> _initialExerciseIds;
+  /// The exercise ids of the list as last saved, in order — what the next
+  /// save is measured against.
+  late List<String> _savedExerciseIds;
 
   @override
   void initState() {
@@ -93,8 +105,8 @@ class _ProgramWorkoutEditorViewState extends State<ProgramWorkoutEditorView> {
       'session_type': widget.sessionType.dbValue,
     });
     _items = _loadDay();
-    _initialSerialized = _serialized();
-    _initialExerciseIds = _exerciseIds();
+    _savedSerialized = _serialized();
+    _savedExerciseIds = _exerciseIds();
     _loadAutoProgression();
   }
 
@@ -103,7 +115,7 @@ class _ProgramWorkoutEditorViewState extends State<ProgramWorkoutEditorView> {
 
   List<ProgramDayItem> _loadDay() => ProgramSessionPlan.loadDay(
         service: _programService,
-        sessionItemsConfig: widget.sessionItemsConfig,
+        sessionItemsConfig: _config,
         programType: widget.programType,
         sessionType: widget.sessionType,
         branchSelections: widget.branchSelections,
@@ -114,14 +126,20 @@ class _ProgramWorkoutEditorViewState extends State<ProgramWorkoutEditorView> {
 
   String _serialized() => jsonEncode(ProgramSessionPlan.serializeDay(_items));
 
-  bool get _dirty => _serialized() != _initialSerialized;
+  /// Every edit saves itself: there is no Save to press and nothing to
+  /// discard. Called after each change to the list.
+  void _edited() {
+    _saveChain = _saveChain.then((_) => _saveNow());
+  }
 
-  Future<void> _save() async {
-    if (_saving) return;
-    setState(() => _saving = true);
+  Future<void> _saveNow() async {
+    final serialized = _serialized();
+    if (serialized == _savedSerialized) return;
+    final exerciseIds = _exerciseIds();
+    if (mounted) setState(() => _saving = true);
 
     // One list per workout type: every day running this session shares it.
-    final config = Map<String, dynamic>.from(widget.sessionItemsConfig);
+    final config = Map<String, dynamic>.from(_config);
     writeProgramDayConfig(
       config,
       widget.sessionType,
@@ -135,21 +153,27 @@ class _ProgramWorkoutEditorViewState extends State<ProgramWorkoutEditorView> {
       // the tree, and the retry only has the plan left to write.
       await _pauseTreesLeft(config);
       await widget.onSave(config);
-      _captureSaved();
-      if (!mounted) return;
-      Navigator.of(context).pop();
+      _config = config;
+      _captureSaved(before: _savedExerciseIds, after: exerciseIds);
+      _savedSerialized = serialized;
+      _savedExerciseIds = exerciseIds;
     } catch (error, stackTrace) {
       debugPrint('Failed to save $_typeName: $error\n$stackTrace');
-      if (!mounted) return;
-      setState(() => _saving = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            "Couldn't save $_typeName. Check your connection and try again.",
-          ),
-          action: SnackBarAction(label: 'Retry', onPressed: _save),
-        ),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text(
+                "Couldn't save $_typeName. Check your connection and try "
+                'again.',
+              ),
+              action: SnackBarAction(label: 'Retry', onPressed: _edited),
+            ),
+          );
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
     }
   }
 
@@ -157,15 +181,18 @@ class _ProgramWorkoutEditorViewState extends State<ProgramWorkoutEditorView> {
   /// stops calling it active. The tracks here are updated too: the day
   /// re-reads against them should the save fail and the user try again.
   Future<void> _pauseTreesLeft(Map<String, dynamic> config) async {
-    final userId = AuthService().currentUser?.id;
-    if (userId == null) return;
-
     final left = _programService.treesLeftBySavedDay(
       programType: widget.programType,
       sessionType: widget.sessionType,
       sessionItemsConfig: config,
       skillTracks: _skillTracks,
     );
+    // Most saves leave every tree where it was: nothing to pause, and no
+    // session needed to find that out.
+    if (left.isEmpty) return;
+
+    final userId = AuthService().currentUser?.id;
+    if (userId == null) return;
     for (final skillCategoryId in left) {
       await SkillTrackService().setIncluded(
         userId,
@@ -187,13 +214,14 @@ class _ProgramWorkoutEditorViewState extends State<ProgramWorkoutEditorView> {
     }
   }
 
-  /// What this save changed about the day, as a diff against the list the
-  /// editor opened with: which exercises came, which went, whether the
+  /// What this save changed about the day, as a diff against the list as
+  /// it was last saved: which exercises came, which went, whether the
   /// survivors moved. One event per save keeps the count honest — a row
   /// added then removed before saving was never a change.
-  void _captureSaved() {
-    final before = _initialExerciseIds;
-    final after = _exerciseIds();
+  void _captureSaved({
+    required List<String> before,
+    required List<String> after,
+  }) {
     final added = after.where((id) => !before.contains(id)).toList();
     final removed = before.where((id) => !after.contains(id)).toList();
     final keptBefore = before.where(after.contains).toList();
@@ -219,6 +247,7 @@ class _ProgramWorkoutEditorViewState extends State<ProgramWorkoutEditorView> {
 
   void _removeItem(String id) {
     setState(() => _items.removeWhere((item) => item.id == id));
+    _edited();
   }
 
   ProgramDayItem _itemFor(Exercise exercise) => ProgramDayItem(
@@ -255,17 +284,14 @@ class _ProgramWorkoutEditorViewState extends State<ProgramWorkoutEditorView> {
     }
   }
 
-  /// A skill tree's exercise is picked on the wheel, the one place trees
-  /// are started and moved. What comes back is the tree and the exercise it
+  /// A skill tree's exercise is picked from the trees not being trained:
+  /// a list of them, then the chosen tree on its own. What comes back is the tree and the exercise it
   /// now trains; its row joins this list, or — for a tree already here —
   /// takes the place of the row it had.
   Future<void> _openAddProgression() async {
     final pick = await Navigator.of(context).push<SkillWheelPick>(
       MaterialPageRoute(
-        builder: (_) => ProgramSkillWheelView(
-          addingTo: _typeName,
-          source: 'workout_editor_add',
-        ),
+        builder: (_) => const AddProgressionView(),
       ),
     );
     if (pick == null || !mounted) return;
@@ -321,6 +347,7 @@ class _ProgramWorkoutEditorViewState extends State<ProgramWorkoutEditorView> {
         _items.add(item);
       }
     });
+    _edited();
   }
 
   /// The accessory side of Add exercise: the exercise search; picks
@@ -340,6 +367,7 @@ class _ProgramWorkoutEditorViewState extends State<ProgramWorkoutEditorView> {
     if (picked == null || picked.isEmpty || !mounted) return;
 
     setState(() => _items.addAll(picked.map(_itemFor)));
+    _edited();
   }
 
   Exercise? _exerciseFor(ProgramDayItem item) => item.exerciseId == null
@@ -359,17 +387,17 @@ class _ProgramWorkoutEditorViewState extends State<ProgramWorkoutEditorView> {
     );
   }
 
-  /// Back with unsaved edits: the system pop is held and the user is asked.
-  /// Keeping is the default; discarding pops for real.
+  /// Back while a save is still on its way: the pop waits for it, so the
+  /// Program tab re-reads a plan that has landed.
   Future<void> _onPopInvoked(bool didPop, Object? result) async {
     if (didPop) return;
-    final discard = await showDiscardChangesSheet(context, dayName: _typeName);
-    if (discard != true || !mounted) return;
+    await _saveChain;
+    if (!mounted) return;
     Navigator.of(context).pop();
   }
 
-  /// The back chevron: same guard as the system gesture, via maybePop so
-  /// PopScope gets to ask first.
+  /// The back chevron: same wait as the system gesture, via maybePop so
+  /// PopScope gets to hold it.
   void _onBack() => Navigator.of(context).maybePop();
 
   /// Options for one row: what you can do to the workout. Reading about the
@@ -384,6 +412,7 @@ class _ProgramWorkoutEditorViewState extends State<ProgramWorkoutEditorView> {
       builder: (_) => _ItemMenuSheet(
         title: item.name,
         subtitle: _itemSubtitle(item),
+        isProgression: item.kind == ProgramDayItemKind.progression,
         canReorder: _items.length > 1,
         autoProgression: _autoProgressionFor(item),
         autoProgressionEditable: switch (_accessoryExercise(item)) {
@@ -398,10 +427,58 @@ class _ProgramWorkoutEditorViewState extends State<ProgramWorkoutEditorView> {
     if (action == null || !mounted) return;
 
     switch (action) {
+      case _ItemAction.editProgression:
+        await _openProgressionEditor(item);
       case _ItemAction.reorder:
         await _openReorder();
       case _ItemAction.remove:
         _removeItem(item.id);
+    }
+  }
+
+  /// "Edit progression" — the skill wheel flown straight into this item's
+  /// tree, where the current step and branch live. On return the day is
+  /// re-read with fresh progress, so a moved progression shows its new step
+  /// and a stopped one is gone.
+  Future<void> _openProgressionEditor(ProgramDayItem item) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => ProgramSkillWheelView(
+          initialCategoryId: item.skillCategoryId,
+          // This row's tree and nothing else: no neighbours to wander into,
+          // and back returns to this list.
+          isolatedTree: true,
+          source: 'workout_editor',
+        ),
+      ),
+    );
+    // The re-read is of the saved plan: let a save still on its way land.
+    await _saveChain;
+    if (!mounted) return;
+
+    final userId = AuthService().currentUser?.id;
+    if (userId == null) return;
+
+    try {
+      final results = await Future.wait([
+        ProgressService().fetchAll(userId),
+        SkillTrackService().fetchAll(userId),
+      ]);
+      if (!mounted) return;
+      final progress = results[0] as List<ExerciseProgress>;
+      final tracks = results[1] as List<SkillTrack>;
+      setState(() {
+        _progress = {for (final row in progress) row.exerciseId: row.status};
+        _skillTracks = tracks;
+        _items = _loadDay();
+        // The re-read is the saved day, just resolved against fresh progress
+        // — it must not count as an edit.
+        _savedSerialized = _serialized();
+        _savedExerciseIds = _exerciseIds();
+      });
+    } catch (error, stackTrace) {
+      debugPrint('Failed to refresh after editing a progression: '
+          '$error\n$stackTrace');
     }
   }
 
@@ -506,19 +583,18 @@ class _ProgramWorkoutEditorViewState extends State<ProgramWorkoutEditorView> {
           if (byId[id] != null) byId[id]!,
       ];
     });
+    _edited();
   }
 
   @override
   Widget build(BuildContext context) {
-    final dirty = _dirty;
-    // The Save pill floats above the bottom inset — which, inside the tab
-    // shell, is the tab bar as well as the home indicator — so the list
-    // keeps that much clear under its last row, plus the pill and a gap.
+    // The bottom inset is, inside the tab shell, the tab bar as well as the
+    // home indicator — the list keeps that much clear under its last row.
     final bottomInset = MediaQuery.of(context).padding.bottom;
-    final listBottomPadding = bottomInset + 24 + 52 + 32;
+    final listBottomPadding = bottomInset + 32;
 
     return PopScope(
-      canPop: !dirty && !_saving,
+      canPop: !_saving,
       onPopInvokedWithResult: _onPopInvoked,
       child: Scaffold(
         backgroundColor: AppColors.bg,
@@ -608,35 +684,6 @@ class _ProgramWorkoutEditorViewState extends State<ProgramWorkoutEditorView> {
                   ),
                 ],
               ),
-              // Nothing to save is nothing to say — the button appears with the
-              // first edit rather than sitting there disabled.
-              if (dirty || _saving)
-                Positioned(
-                  left: 22,
-                  right: 22,
-                  bottom: bottomInset + 24,
-                  child: _saving
-                      ? const SizedBox(
-                          height: 52,
-                          child: Center(child: LoadingIndicator()),
-                        )
-                      : DecoratedBox(
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(26),
-                            boxShadow: const [
-                              BoxShadow(
-                                color: Color(0x73000000),
-                                offset: Offset(0, 10),
-                                blurRadius: 30,
-                              ),
-                            ],
-                          ),
-                          child: PillButton(
-                            label: 'Save $_typeName',
-                            onTap: _save,
-                          ),
-                        ),
-                ),
             ],
           ),
         ),
@@ -658,25 +705,6 @@ class _ProgramWorkoutEditorViewState extends State<ProgramWorkoutEditorView> {
     if (category == null) return 'Skill tree progression';
     return '${category.title} progression';
   }
-}
-
-/// Asks whether to throw away unsaved edits to [dayName]. Resolves true to
-/// discard, false/null to keep editing — keep editing is the safe default and
-/// sits where the thumb lands; discard is the red one, second.
-Future<bool?> showDiscardChangesSheet(
-  BuildContext context, {
-  required String dayName,
-}) {
-  return ConfirmSheet.show(
-    context,
-    title: 'Discard changes?',
-    message: "Your edits to $dayName haven't been saved.",
-    primaryLabel: 'Keep editing',
-    primaryConfirms: false,
-    secondaryLabel: 'Discard',
-    secondaryColor: _dangerRed,
-    secondarySemanticLabel: 'Discard changes',
-  );
 }
 
 /// One exercise in the workout: name, where it came from, and a single options
@@ -820,7 +848,7 @@ class _SourceChip extends StatelessWidget {
   }
 }
 
-enum _ItemAction { reorder, remove }
+enum _ItemAction { editProgression, reorder, remove }
 
 enum _AddKind { progression, accessory }
 
@@ -830,6 +858,7 @@ enum _AddKind { progression, accessory }
 class _ItemMenuSheet extends StatefulWidget {
   final String title;
   final String subtitle;
+  final bool isProgression;
   final bool canReorder;
 
   /// Whether Forma manages this exercise's reps and weight. A skill-tree
@@ -845,6 +874,7 @@ class _ItemMenuSheet extends StatefulWidget {
   const _ItemMenuSheet({
     required this.title,
     required this.subtitle,
+    required this.isProgression,
     required this.canReorder,
     required this.autoProgression,
     required this.autoProgressionEditable,
@@ -860,6 +890,7 @@ class _ItemMenuSheetState extends State<_ItemMenuSheet> {
 
   String get title => widget.title;
   String get subtitle => widget.subtitle;
+  bool get isProgression => widget.isProgression;
   bool get canReorder => widget.canReorder;
   bool get autoProgression => _autoProgression;
   bool get autoProgressionEditable => widget.autoProgressionEditable;
@@ -888,9 +919,15 @@ class _ItemMenuSheetState extends State<_ItemMenuSheet> {
               clip: true,
               child: Column(
                 children: [
+                  if (isProgression)
+                    _MenuRow(
+                      label: 'Edit progression',
+                      onTap: () => pick(_ItemAction.editProgression),
+                    ),
                   _MenuRow(
                     label: 'Reorder exercises',
                     enabled: canReorder,
+                    withDivider: isProgression,
                     onTap: () => pick(_ItemAction.reorder),
                   ),
                   _MenuRow(
@@ -1106,8 +1143,8 @@ class _AddKindSheet extends StatelessWidget {
                 ),
               ),
               title: 'Skill tree progression',
-              body: 'Pick an exercise from a skill tree. It progresses '
-                  'automatically.',
+              body: 'Add a new progression from a skill tree you’re not '
+                  'training yet.',
               onTap: () => pick(_AddKind.progression),
             ),
             const SizedBox(height: 10),

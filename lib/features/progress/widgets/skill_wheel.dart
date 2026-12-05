@@ -194,10 +194,6 @@ class SkillWheel extends StatefulWidget {
   /// the user started it anyway, so it is running.
   final Set<String> lockedCategoryIds;
 
-  /// Categories to pick out on the overview with a faint blue wedge — the
-  /// trees a picker is offering, when only some of the wheel is on offer.
-  final Set<String> highlightedCategoryIds;
-
   /// Open already focused on this family, at [initialFocus], with no
   /// fly-in — the post-workout celebration shows one tree from the first
   /// frame. Null opens on the whole wheel.
@@ -207,6 +203,12 @@ class SkillWheel extends StatefulWidget {
   /// Draw only the focused family. The Progress tab keeps its neighbours
   /// as faint structure; the celebration shows one tree and nothing else.
   final bool hideUnfocused;
+
+  /// Keep the wheel on the tree it opened on: no swipe to the next family,
+  /// no tap or swipe out to the overview. For a host that shows one tree
+  /// ([initialSelected], usually with [hideUnfocused]) and has its own way
+  /// back.
+  final bool lockFamily;
 
   /// Frame a focused tree edge to edge: the band grows as tall as the tree
   /// needs rather than widening past the tree to stay short. The Progress
@@ -231,10 +233,10 @@ class SkillWheel extends StatefulWidget {
     this.onToggleGoal,
     this.activeCategoryIds = const {},
     this.lockedCategoryIds = const {},
-    this.highlightedCategoryIds = const {},
     this.initialSelected,
     this.initialFocus = 0,
     this.hideUnfocused = false,
+    this.lockFamily = false,
     this.fitFocusedWidth = false,
     this.revealOnEntry = false,
   });
@@ -795,10 +797,12 @@ class _SkillWheelState extends State<SkillWheel> with TickerProviderStateMixin {
     // The system-style back swipe: a rightward drag from the left edge
     // pulls out of the tree instead of walking the selector.
     if (start.dx < 30 && delta.dx > 50 && delta.dx.abs() > delta.dy.abs()) {
-      _go(null, 0);
+      if (!widget.lockFamily) _go(null, 0);
       return;
     }
     if (delta.dy.abs() >= delta.dx.abs()) {
+      // Locked to its tree, a vertical drag has nowhere to go.
+      if (widget.lockFamily) return;
       // Across the tree: the next family comes up from below as you drag up.
       final i = (sel + (delta.dy > 0 ? -1 : 1) + _n) % _n;
       _go(i, widget.families[i].activeFlatIndex);
@@ -843,7 +847,7 @@ class _SkillWheelState extends State<SkillWheel> with TickerProviderStateMixin {
     final radius = math.sqrt(dx * dx + dy * dy);
     if (radius > _rim) {
       // Background: pull back out to the wheel.
-      if (_sel != null) _go(null, 0);
+      if (_sel != null && !widget.lockFamily) _go(null, 0);
       return;
     }
 
@@ -871,7 +875,9 @@ class _SkillWheelState extends State<SkillWheel> with TickerProviderStateMixin {
       }
     }
 
-    if (idx != sel) {
+    // Locked to its tree, a tap outside the tree's own wedge is still a
+    // tap at the tree: the nearest node below decides.
+    if (idx != sel && !(widget.lockFamily && sel != null)) {
       _go(idx, widget.families[idx].activeFlatIndex);
       return;
     }
@@ -1220,19 +1226,6 @@ class _WheelPainter extends CustomPainter {
           false,
         )
         ..close();
-    }
-
-    // The trees a picker offers: a faint blue wedge each, under everything
-    // else in the sector.
-    final highlighted = state.widget.highlightedCategoryIds;
-    if (highlighted.isNotEmpty) {
-      final paint = Paint()
-        ..color = _SkillWheelState._accent.withValues(alpha: 0.08 * opacity);
-      for (var i = 0; i < state._n; i++) {
-        if (highlighted.contains(state.widget.families[i].categoryId)) {
-          canvas.drawPath(wedgeOf(i), paint);
-        }
-      }
     }
 
     // The wedge under a finger: a faint fill from hub to rim, so a sector

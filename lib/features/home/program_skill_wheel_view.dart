@@ -42,17 +42,22 @@ class ProgramSkillWheelView extends StatefulWidget {
   /// overview, a workout's Add exercise, or the Progress tab's Edit.
   final String source;
 
-  /// The workout a progression is being added to, by name. Set, the wheel
-  /// is a picker for that workout: it pops with a [SkillWheelPick] once an
-  /// exercise is chosen, and with nothing when the user backs out.
-  final String? addingTo;
+  /// Show [initialCategoryId]'s tree alone — see
+  /// [SkillWheelScreen.isolatedTree]. Back and Done both leave the view.
+  final bool isolatedTree;
+
+  /// The tree was opened to add its exercise to a workout: the view pops
+  /// with a [SkillWheelPick] once an exercise is chosen, and with nothing
+  /// when the user backs out.
+  final bool adding;
 
   const ProgramSkillWheelView({
     super.key,
     this.initialCategoryId,
     this.exitOnTreeBack = false,
     this.source = 'program_tab',
-    this.addingTo,
+    this.isolatedTree = false,
+    this.adding = false,
   });
 
   @override
@@ -211,20 +216,14 @@ class _ProgramSkillWheelViewState extends State<ProgramSkillWheelView> {
                     onStopTraining: _stopTraining,
                     onOpenExercise: _openExercise,
                     onDone: () => Navigator.of(context).pop(_pick),
-                    onBack: widget.exitOnTreeBack || widget.addingTo != null
+                    onBack: widget.exitOnTreeBack || widget.isolatedTree
                         ? () => Navigator.of(context).pop()
                         : null,
-                    addingTo: widget.addingTo,
-                    // The exercise a tree already trains needs no write —
-                    // picking it is the whole answer.
-                    onAddTrained: (family, node) => Navigator.of(context).pop(
-                      SkillWheelPick(
-                        skillCategoryId: family.categoryId,
-                        exerciseId: node.exerciseId,
-                      ),
-                    ),
+                    isolatedTree: widget.isolatedTree,
+                    adding: widget.adding,
                     initialCategoryId: widget.initialCategoryId,
-                    exitOnTreeBack: widget.exitOnTreeBack,
+                    exitOnTreeBack:
+                        widget.exitOnTreeBack || widget.isolatedTree,
                   ),
       ),
     );
