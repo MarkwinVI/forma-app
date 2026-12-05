@@ -1,5 +1,16 @@
 # Forma
 
+## Toolchain
+
+Built with Flutter 3.50 (Dart 3.14). Android builds on Gradle 9.5 with
+Android Gradle Plugin 9.3.1, whose release lint step needs Java 21 or
+newer: `flutter config --jdk-dir` points at Android Studio's bundled
+runtime. On Java 17 a debug build passes and `flutter build appbundle`
+fails in `lintVitalAnalyzeRelease` with `List.removeLast()`.
+
+iOS plugins install through CocoaPods: `enable-swift-package-manager` is
+off in `pubspec.yaml` until every plugin has a Swift package.
+
 ## Version bumps
 
 The version is `name+build` in `pubspec.yaml` (e.g. `1.1.2+9`). A bump

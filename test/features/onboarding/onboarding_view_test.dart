@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forma_app/core/widgets/polished.dart';
 import 'package:forma_app/data/models/onboarding_profile_model.dart';
@@ -311,9 +312,21 @@ void main() {
     expect(find.text('A LITTLE BIT ABOUT YOU'), findsOneWidget);
     expect(find.text('Rather not say'), findsOneWidget);
 
-    final slider = tester.getSemantics(find.byType(Slider));
-    expect(slider.flagsCollection.isSlider, isTrue);
-    expect(slider.value, '28 years');
+    // The slider's own node sits under the one the Slider widget owns,
+    // beside the node for its value indicator's overlay.
+    SemanticsNode? slider;
+    bool visit(SemanticsNode node) {
+      if (node.flagsCollection.isSlider) {
+        slider = node;
+        return false;
+      }
+      node.visitChildren(visit);
+      return slider == null;
+    }
+
+    visit(tester.getSemantics(find.byType(Slider)));
+    expect(slider, isNotNull);
+    expect(slider!.value, '28 years');
     handle.dispose();
   });
 

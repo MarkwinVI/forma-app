@@ -84,5 +84,11 @@ flutter:
 
   # LLDB attach on the iOS simulator stalls for minutes on this setup; the
   # pre-LLDB debug attach works fine, so keep it.
+  #
+  # iOS plugins still install through CocoaPods. Flutter turns Swift
+  # Package Manager on by default and would move every plugin that has a
+  # Swift package on the next build; that move is its own change, made
+  # once sign_in_with_apple has a Swift package too.
   config:
     enable-lldb-debugging: false
+    enable-swift-package-manager: false
