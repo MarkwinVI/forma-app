@@ -174,18 +174,15 @@ class WorkoutNotificationService {
 
   /// (Re)schedules the rest-over notification for [endsAt]. Replaces any
   /// previously scheduled one — there is only ever one rest timer running.
-  Future<void> scheduleRestOver({
-    required DateTime endsAt,
-    required String exerciseName,
-  }) async {
+  Future<void> scheduleRestOver({required DateTime endsAt}) async {
     if (!_isSupported) return;
     await _ensureInitialized();
     if (!endsAt.isAfter(DateTime.now())) return;
 
     // The user may have flipped the switch in Settings since last time.
     await _refreshExactAllowed();
-    const title = 'Rest is over';
-    final body = 'Back to $exerciseName — next set is up.';
+    const title = 'Forma';
+    const body = 'Rest time is over';
 
     try {
       await _plugin.zonedSchedule(

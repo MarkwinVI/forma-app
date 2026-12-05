@@ -58,7 +58,6 @@ class _ProbeState extends State<_Probe> {
         () async {
           await _service.scheduleRestOver(
             endsAt: DateTime.now().add(const Duration(seconds: 15)),
-            exerciseName: 'Pull Up',
           );
           return 'scheduled for ${DateTime.now().add(const Duration(seconds: 15))}';
         }

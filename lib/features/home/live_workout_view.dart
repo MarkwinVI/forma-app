@@ -1092,20 +1092,12 @@ class _LiveWorkoutViewState extends State<LiveWorkoutView>
     if (_isRunning && timer != null && _activeRestRemainingSeconds() > 0) {
       WorkoutNotificationService.instance.scheduleRestOver(
         endsAt: timer.endsAt,
-        exerciseName: _exerciseNameById(timer.exerciseId) ?? 'your exercise',
       );
     } else if (restElapsed) {
       WorkoutNotificationService.instance.restElapsed();
     } else {
       WorkoutNotificationService.instance.cancelRestOver();
     }
-  }
-
-  String? _exerciseNameById(String id) {
-    for (final item in _sessionItems) {
-      if (item.exercise.id == id) return item.exercise.name;
-    }
-    return null;
   }
 
   // ── Live Activity ─────────────────────────────────────────────────
