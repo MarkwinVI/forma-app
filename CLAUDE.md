@@ -8,8 +8,11 @@ newer: `flutter config --jdk-dir` points at Android Studio's bundled
 runtime. On Java 17 a debug build passes and `flutter build appbundle`
 fails in `lintVitalAnalyzeRelease` with `List.removeLast()`.
 
-iOS plugins install through CocoaPods: `enable-swift-package-manager` is
-off in `pubspec.yaml` until every plugin has a Swift package.
+iOS plugins install through Swift Package Manager; CocoaPods is gone from
+the project (no `Podfile`, no `Pods/`). The native SDK versions are pinned
+in the two `Package.resolved` files under `ios/Runner.xcodeproj` and
+`ios/Runner.xcworkspace`, which are committed. A new plugin must ship a
+Swift package, or the Podfile has to come back.
 
 ## Version bumps
 
