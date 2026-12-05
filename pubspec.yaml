@@ -20,8 +20,8 @@ dependencies:
   crypto: ^3.0.3
   cupertino_icons: ^1.0.8
   shared_preferences: ^2.3.2
-  flutter_local_notifications: ^18.0.1
-  timezone: ^0.9.4
+  flutter_local_notifications: ^22.3.3
+  timezone: ^0.11.0
   # The exercise demo relies on this package rendering its web view through
   # an OverlayPortal (6.x): the demo supplies a local Overlay to catch it, so
   # the video stays inside its box instead of floating over the page. After

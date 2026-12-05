@@ -65,7 +65,7 @@ class WorkoutNotificationService {
 
     tz_data.initializeTimeZones();
     await _plugin.initialize(
-      const InitializationSettings(
+      settings: const InitializationSettings(
         iOS: DarwinInitializationSettings(
           // Permission is asked explicitly from the workout flow, not at
           // plugin start-up.
@@ -189,16 +189,14 @@ class WorkoutNotificationService {
 
     try {
       await _plugin.zonedSchedule(
-        _restOverId,
-        title,
-        body,
-        tz.TZDateTime.from(endsAt, tz.local),
-        _details,
+        id: _restOverId,
+        title: title,
+        body: body,
+        scheduledDate: tz.TZDateTime.from(endsAt, tz.local),
+        notificationDetails: _details,
         androidScheduleMode: _exactAllowed
             ? AndroidScheduleMode.exactAllowWhileIdle
             : AndroidScheduleMode.inexactAllowWhileIdle,
-        uiLocalNotificationDateInterpretation:
-            UILocalNotificationDateInterpretation.absoluteTime,
       );
       _pendingExact = _exactAllowed;
       _pendingTitle = title;
@@ -219,14 +217,19 @@ class WorkoutNotificationService {
     if (!_isSupported || !_initialized) return;
     try {
       if (!_pendingExact && _pendingTitle != null) {
-        await _plugin.cancel(_restOverId);
-        await _plugin.show(_restOverId, _pendingTitle, _pendingBody, _details);
+        await _plugin.cancel(id: _restOverId);
+        await _plugin.show(
+          id: _restOverId,
+          title: _pendingTitle,
+          body: _pendingBody,
+          notificationDetails: _details,
+        );
       }
       _pendingTitle = null;
       _pendingBody = null;
       if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
         await Future<void>.delayed(_foregroundLinger);
-        await _plugin.cancel(_restOverId);
+        await _plugin.cancel(id: _restOverId);
       }
     } catch (error, stackTrace) {
       debugPrint('Failed to settle rest notification: $error\n$stackTrace');
@@ -240,7 +243,7 @@ class WorkoutNotificationService {
     _pendingTitle = null;
     _pendingBody = null;
     try {
-      await _plugin.cancel(_restOverId);
+      await _plugin.cancel(id: _restOverId);
     } catch (error, stackTrace) {
       debugPrint('Failed to cancel rest notification: $error\n$stackTrace');
     }
