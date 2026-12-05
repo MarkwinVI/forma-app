@@ -26,11 +26,15 @@ class QuickSessionMove {
   /// Done once on the left and once on the right.
   final bool perSide;
 
+  /// The clip the player loops while this move is up; null until the move
+  /// has one, and the session's photo stands in.
+  final QuickSessionLoop? loop;
+
   const QuickSessionMove.timed(this.name, int this.seconds,
-      {this.perSide = false})
+      {this.perSide = false, this.loop})
       : reps = null;
 
-  const QuickSessionMove.reps(this.name, int this.reps)
+  const QuickSessionMove.reps(this.name, int this.reps, {this.loop})
       : seconds = null,
         perSide = false;
 
@@ -38,9 +42,19 @@ class QuickSessionMove {
 
   /// "45 S", "60 S / SIDE", "10×" — printed in the mono voice beside the
   /// name.
-  String get amount => isTimed
-      ? '$seconds S${perSide ? ' / SIDE' : ''}'
-      : '$reps×';
+  String get amount =>
+      isTimed ? '$seconds S${perSide ? ' / SIDE' : ''}' : '$reps×';
+}
+
+/// A short silent clip of a move, square, and shown cropped to the
+/// player's box where a phone leaves that wider than it is tall.
+class QuickSessionLoop {
+  final String asset;
+
+  /// Where to hold the clip when it is cropped (-1 top … 1 bottom).
+  final double focusY;
+
+  const QuickSessionLoop(this.asset, {this.focusY = 0});
 }
 
 /// What a session is for, which is how the Sessions list is grouped.
@@ -211,7 +225,15 @@ class QuickSessions {
         'Good at the end of a day, or the day after a hard session.',
     equipment: 'None',
     moves: [
-      QuickSessionMove.timed('Child’s Pose', 60),
+      QuickSessionMove.timed(
+        'Child’s Pose',
+        60,
+        // The mat lies along the bottom of the frame.
+        loop: QuickSessionLoop(
+          'assets/quick_sessions/loops/childs_pose.mp4',
+          focusY: 1,
+        ),
+      ),
       QuickSessionMove.timed('Cat-Cow', 60),
       QuickSessionMove.timed('World’s Greatest Stretch', 45, perSide: true),
       QuickSessionMove.timed('Forward Fold', 60),

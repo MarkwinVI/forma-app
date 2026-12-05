@@ -11,6 +11,7 @@ import '../../data/services/analytics_service.dart';
 import '../progress/widgets/skill_tree_confirm.dart';
 import 'quick_session_player.dart';
 import 'quick_sessions.dart';
+import 'widgets/move_loop.dart';
 import 'widgets/session_photo.dart';
 import 'widgets/week_widgets.dart';
 
@@ -59,8 +60,7 @@ class _QuickSessionPlayerViewState extends State<QuickSessionPlayerView>
   @override
   void initState() {
     super.initState();
-    _player = QuickSessionPlayer(_session, onCue: _cue)
-      ..addListener(_onPlayer);
+    _player = QuickSessionPlayer(_session, onCue: _cue)..addListener(_onPlayer);
     WidgetsBinding.instance.addObserver(this);
     _setWakelock(true);
     // A timer's tick count includes the ticks it was too busy to fire, so
@@ -288,18 +288,22 @@ class _QuickSessionPlayerViewState extends State<QuickSessionPlayerView>
             ],
           ),
         ),
-        // Where the move's loop plays. Until the clips exist, the
-        // session's photo stands in for every move.
+        // Where the move's loop plays. A move without a clip yet shows
+        // the session's photo, which is also what a clip loads over.
         Expanded(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
             child: ConstrainedBox(
               constraints: const BoxConstraints(minHeight: 120),
-              child: SessionPhoto(
-                image: _session.image,
-                focusY: _session.imageFocusY,
-                thumbnail: true,
+              child: MoveLoop(
+                loop: step.move.loop,
+                playing: !_player.paused,
                 borderRadius: BorderRadius.circular(30),
+                placeholder: SessionPhoto(
+                  image: _session.image,
+                  focusY: _session.imageFocusY,
+                  thumbnail: true,
+                ),
                 child: Align(
                   alignment: Alignment.topLeft,
                   child: step.side == null
@@ -360,8 +364,7 @@ class _QuickSessionPlayerViewState extends State<QuickSessionPlayerView>
                   letterSpacing: -3,
                   height: 1,
                   // The pause before a step reads quieter than the step.
-                  color:
-                      leadIn ? AppColors.textMuted : AppColors.textPrimary,
+                  color: leadIn ? AppColors.textMuted : AppColors.textPrimary,
                   fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
@@ -383,9 +386,8 @@ class _QuickSessionPlayerViewState extends State<QuickSessionPlayerView>
                     widthFactor: _player.progress,
                     child: ColoredBox(
                       // White, not blue: blue is the program's.
-                      color: leadIn
-                          ? AppColors.textMuted
-                          : AppColors.textPrimary,
+                      color:
+                          leadIn ? AppColors.textMuted : AppColors.textPrimary,
                     ),
                   ),
                 ],
@@ -537,8 +539,7 @@ class _QuickSessionPlayerViewState extends State<QuickSessionPlayerView>
                 fontSize: 16,
                 fontWeight: FontWeight.w700,
                 letterSpacing: -0.2,
-                color:
-                    done || paused ? const Color(0xFF08090C) : Colors.white,
+                color: done || paused ? const Color(0xFF08090C) : Colors.white,
               ),
             ),
           ],
