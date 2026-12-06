@@ -94,8 +94,9 @@ void main() {
     expect(find.text('Bench Dip'), findsOneWidget);
     expect(find.text('Diamond Push Up'), findsOneWidget);
     expect(find.text('LVL UP'), findsOneWidget);
-    expect(find.text('Push-Up (Wall)'), findsNothing);
-    expect(find.text('+ 2 more'), findsOneWidget);
+    expect(find.text('Push-Up (Wall)'), findsOneWidget);
+    expect(find.text('Squat (Assisted)'), findsNothing);
+    expect(find.text('+ 1 more'), findsOneWidget);
 
     await tester.tap(find.text('Start'));
     await tester.tap(find.bySemanticsLabel('Show the full workout'));

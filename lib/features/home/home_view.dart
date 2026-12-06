@@ -32,6 +32,8 @@ import 'weekly_quota.dart';
 import 'widgets/program_day_card.dart';
 import 'widgets/program_workout_sheet.dart';
 import 'widgets/quick_sessions_section.dart';
+import 'widgets/rest_day_view.dart';
+import 'widgets/train_day_page.dart';
 import 'widgets/today_workout_card.dart';
 import 'widgets/week_widgets.dart';
 import '../data/past_workout_detail_view.dart';
@@ -304,17 +306,19 @@ class _HomeViewState extends State<HomeView> with WidgetsBindingObserver {
     );
     // Planned for today whichever day the rhythm had it on: started
     // today is where it is trained.
-    final recommendation = _trainingProgramService.buildToday(
-      progressMap: _progressMap,
-      programType: programType,
-      sessionType: next.sessionType,
-      branchSelections: branchSelections,
-      sessionItemsConfig: sessionItemsConfig,
-      skillTracks: _skillTracks,
-      equipment: programEquipment(snapshot.program.variationRules),
-      plannedDate: today,
-      plannedStepIndex: next.stepIndex,
-    );
+    DailyTrainingRecommendation recommendationFor(PlannedScheduleDay day) =>
+        _trainingProgramService.buildToday(
+          progressMap: _progressMap,
+          programType: programType,
+          sessionType: day.sessionType,
+          branchSelections: branchSelections,
+          sessionItemsConfig: sessionItemsConfig,
+          skillTracks: _skillTracks,
+          equipment: programEquipment(snapshot.program.variationRules),
+          plannedDate: today,
+          plannedStepIndex: day.stepIndex,
+        );
+    final recommendation = recommendationFor(next);
     final masterySettings = MasteryTargetSettings.fromVariationRules(
       snapshot.program.variationRules,
     );
@@ -328,24 +332,7 @@ class _HomeViewState extends State<HomeView> with WidgetsBindingObserver {
       target: snapshot.program.frequencyPerWeek,
       now: now,
     );
-    final loggedThisWeek = [
-      for (final workout in programWorkouts)
-        if (WeeklyQuota.weekStartOf(workout.loggedAt)
-            .isAtSameMomentAs(quota.weekStart))
-          workout,
-    ];
-    // Sessions counted here that were trained last week, past its count.
-    final carried = quota.done - loggedThisWeek.length;
-    final before = [
-      for (final workout in programWorkouts)
-        if (workout.loggedAt.isBefore(quota.weekStart)) workout,
-    ];
-    final doneThisWeek = [
-      if (carried > 0)
-        ...before.skip(before.length > carried ? before.length - carried : 0),
-      ...loggedThisWeek,
-    ];
-    final sunday = TrainingScheduleService.addDays(quota.weekStart, 6);
+    final lastDay = TrainingScheduleService.addDays(today, 6);
 
     return _TrainSnapshot(
       recommendation: recommendation,
@@ -355,10 +342,11 @@ class _HomeViewState extends State<HomeView> with WidgetsBindingObserver {
       nextInDays: lineUp.isEmpty
           ? null
           : TrainingScheduleService.daysBetween(today, lineUp.first.date),
-      doneThisWeek: doneThisWeek,
-      weekAhead: [
+      nextStepIndex: next.stepIndex,
+      recommendationFor: recommendationFor,
+      daysAhead: [
         for (final day in rhythm.days)
-          if (!day.date.isAfter(sunday) &&
+          if (!day.date.isAfter(lastDay) &&
               !day.isCompleted &&
               !(day.isToday && trainedToday != null))
             day,
@@ -521,6 +509,7 @@ class _HomeViewState extends State<HomeView> with WidgetsBindingObserver {
   /// in its card, then the quick sessions. One scrolling page with nothing
   /// pinned — the session's actions live in its card.
   Widget _buildTab(_TrainSnapshot snapshot) {
+    if (!QuickSessions.enabled) return _buildDayPage(snapshot);
     // No pull-to-refresh: the tab re-reads itself after every workout and
     // every edit.
     return SingleChildScrollView(
@@ -535,7 +524,7 @@ class _HomeViewState extends State<HomeView> with WidgetsBindingObserver {
             padding: const EdgeInsets.symmetric(horizontal: 20),
             child: WeekHeader(
               quota: snapshot.quota,
-              onSeeUpcoming: () => _openWeekSheet(snapshot),
+              onOpenSchedule: () => _openScheduleSheet(snapshot),
             ),
           ),
           Padding(
@@ -548,6 +537,120 @@ class _HomeViewState extends State<HomeView> with WidgetsBindingObserver {
             onSeeAll: () => _openSessions(snapshot),
           ),
         ],
+      ),
+    );
+  }
+
+  /// The tab with nothing under the program's day: the week across the
+  /// top, a hairline, and the day given the rest of the page — no card,
+  /// its one action sitting just above the tab bar.
+  Widget _buildDayPage(_TrainSnapshot snapshot) {
+    return Padding(
+      padding: EdgeInsets.only(top: 4, bottom: _tabBarInset + _tabBarGap),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: WeekHeader(
+              quota: snapshot.quota,
+              onOpenSchedule: () => _openScheduleSheet(snapshot),
+            ),
+          ),
+          const Padding(
+            padding: EdgeInsets.fromLTRB(20, 18, 20, 0),
+            child: Divider(height: 1, thickness: 1, color: AppColors.divider),
+          ),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 22, 20, 0),
+              child: _dayPage(snapshot),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// The day, on the page: the same states the card has, in the same
+  /// order of precedence.
+  Widget _dayPage(_TrainSnapshot snapshot) {
+    final quota = snapshot.quota;
+    final trained = snapshot.trainedToday;
+    final nextTitle = snapshot.metrics.today.sessionTitle;
+
+    if (trained != null) {
+      return TrainDayPage(
+        kicker: 'TODAY',
+        body: const TrainDayDone(
+          label: 'WORKOUT FINISHED',
+          title: 'Done for today',
+        ),
+        action: TrainDayButton(
+          label: 'View workout',
+          quiet: true,
+          onTap: () => _openPastWorkout(trained),
+        ),
+      );
+    }
+
+    if (quota.isComplete) {
+      return TrainDayPage(
+        kicker: 'THIS WEEK',
+        body: TrainDayDone(
+          label: 'WEEK COMPLETE',
+          title: quota.target == 1
+              ? 'Your training day is done'
+              : 'All ${quota.target} training days done',
+          celebrate: false,
+        ),
+        action: TrainDayButton(
+          label: 'Start $nextTitle',
+          quiet: true,
+          onTap: () {
+            AnalyticsService.capture('next_week_started_early');
+            _startWorkout(snapshot.recommendation);
+          },
+        ),
+      );
+    }
+
+    if (snapshot.restToday) {
+      final days = snapshot.nextInDays;
+      return TrainDayPage(
+        kicker: 'TODAY',
+        kickerRight: 'REST DAY',
+        body: RestDayView(
+          contained: true,
+          fill: true,
+          nextTitle: nextTitle,
+          nextWhen: days == null || days < 1
+              ? null
+              : days == 1
+                  ? 'tomorrow'
+                  : 'in $days days',
+          onStartToday: () {
+            AnalyticsService.capture('rest_day_started_next');
+            _startWorkout(snapshot.recommendation);
+          },
+        ),
+      );
+    }
+
+    return TrainDayPage(
+      kicker: 'TODAY',
+      body: TrainDayWorkout(
+        title: nextTitle,
+        meta: _exerciseCount(snapshot.metrics.today.exerciseCount),
+        rows: _todayRows(snapshot.metrics),
+        onRowTap: (row) => _openSheetExercise(ProgramSheetRow(
+          exerciseId: row.exerciseId,
+          name: row.name,
+        )),
+      ),
+      action: TrainDayButton(
+        label: 'Start',
+        onTap: () => _startWorkout(snapshot.recommendation),
       ),
     );
   }
@@ -576,21 +679,16 @@ class _HomeViewState extends State<HomeView> with WidgetsBindingObserver {
     final nextTitle = snapshot.metrics.today.sessionTitle;
 
     if (trained != null) {
-      final left = quota.remaining;
       return RestDayHeight(
         child: ProgramDayCard(
+          kicker: 'TODAY',
           fillBody: true,
-          body: WeekDoneBody(
-            fill: true,
+          body: const TrainDayDone(
+            label: 'WORKOUT FINISHED',
             title: 'Done for today',
-            line: quota.isComplete
-                ? '${trained.title} is logged. That’s the week complete.'
-                : '${trained.title} is logged. '
-                    '${left == 1 ? 'One more session' : '$left more sessions'} '
-                    'this week.',
           ),
           actions: ProgramCardActions(
-            label: 'View completed workout',
+            label: 'View workout',
             quiet: true,
             onPrimary: () => _openPastWorkout(trained),
           ),
@@ -600,8 +698,8 @@ class _HomeViewState extends State<HomeView> with WidgetsBindingObserver {
 
     if (quota.isComplete) {
       final all = quota.target == 1
-          ? 'Your session is done.'
-          : 'All ${quota.target} sessions done.';
+          ? 'Your training day is done.'
+          : 'All ${quota.target} training days done.';
       return RestDayHeight(
         child: ProgramDayCard(
           fillBody: true,
@@ -611,7 +709,8 @@ class _HomeViewState extends State<HomeView> with WidgetsBindingObserver {
             line: '$all A new week starts Monday.',
           ),
           actions: ProgramCardActions(
-            label: 'Start $nextTitle early',
+            // Not "early": a day past the count is still this week's.
+            label: 'Start $nextTitle',
             quiet: true,
             onPrimary: () {
               AnalyticsService.capture('next_week_started_early');
@@ -640,8 +739,9 @@ class _HomeViewState extends State<HomeView> with WidgetsBindingObserver {
 
     final rows = _todayRows(snapshot.metrics);
     return ProgramDayCard(
-      kicker: 'UP NEXT',
+      kicker: 'TODAY',
       title: nextTitle,
+      meta: _exerciseCount(snapshot.metrics.today.exerciseCount),
       body: ProgramPreviewList(rows: rows),
       actions: ProgramCardActions(
         label: 'Start',
@@ -651,36 +751,63 @@ class _HomeViewState extends State<HomeView> with WidgetsBindingObserver {
     );
   }
 
-  /// "7 exercises · about 35 min".
-  String _sessionMeta(HomeTodaySummary summary) {
-    final count = summary.exerciseCount;
-    return [
-      '$count ${count == 1 ? 'exercise' : 'exercises'}',
-      if (summary.estimatedDurationMinutes > 0)
-        'about ${summary.estimatedDurationMinutes} min',
-    ].join(' · ');
-  }
+  /// "7 exercises".
+  String _exerciseCount(int count) =>
+      '$count ${count == 1 ? 'exercise' : 'exercises'}';
 
-  /// The whole of the next session, numbered, with Start at the bottom.
-  void _openWorkoutSheet(_TrainSnapshot snapshot) {
+  /// The whole of the next workout, numbered, with Start at the bottom.
+  void _openWorkoutSheet(_TrainSnapshot snapshot, {String when = 'TODAY'}) {
     final summary = snapshot.metrics.today;
     final rows = _todayRows(snapshot.metrics);
     showProgramWorkoutSheet(
       context,
-      kicker: 'YOUR PROGRAM · UP NEXT',
+      kicker: 'YOUR PROGRAM · $when',
       title: summary.sessionTitle,
-      meta: _sessionMeta(summary),
+      meta: _exerciseCount(summary.exerciseCount),
       rows: [
         for (var i = 0; i < summary.plannedExercises.length; i++)
           ProgramSheetRow(
             exerciseId: summary.plannedExercises[i].exerciseId,
             name: summary.plannedExercises[i].name,
-            target: summary.plannedExercises[i].targetLabel,
             tag: i < rows.length ? rows[i].tag : null,
           ),
       ],
-      startLabel: 'Start',
       onStart: () => _startWorkout(snapshot.recommendation),
+      onRowTap: _openSheetExercise,
+    );
+  }
+
+  /// A workout from the schedule, previewed: what is in it, and Start.
+  /// The next one in line is today's own sheet; one further on is built
+  /// for its place in the program, and starting it trains that workout
+  /// today — the program carries on from there. Start is always offered,
+  /// a day already trained included: a second workout is the user's call,
+  /// and the week counts the day once either way.
+  void _openScheduledWorkout(_TrainSnapshot snapshot, PlannedScheduleDay day) {
+    final today = TrainingScheduleService.dateOnly(snapshot.now);
+    final when = _dayWord(day.date, today);
+    if (day.stepIndex == snapshot.nextStepIndex) {
+      _openWorkoutSheet(snapshot, when: when);
+      return;
+    }
+
+    final recommendation = snapshot.recommendationFor(day);
+    showProgramWorkoutSheet(
+      context,
+      kicker: 'YOUR PROGRAM · $when',
+      title: _sessionTitle(day.sessionType),
+      meta: _exerciseCount(recommendation.items.length),
+      rows: [
+        for (final item in recommendation.items)
+          ProgramSheetRow(
+            exerciseId: item.exercise.id,
+            name: item.exercise.name,
+          ),
+      ],
+      onStart: () {
+        AnalyticsService.capture('scheduled_workout_started_early');
+        _startWorkout(recommendation);
+      },
       onRowTap: _openSheetExercise,
     );
   }
@@ -693,62 +820,52 @@ class _HomeViewState extends State<HomeView> with WidgetsBindingObserver {
     return FormaDates.weekdayLong(context, date).toUpperCase();
   }
 
-  /// "See upcoming": the week in order — the sessions done, then the days
-  /// still ahead as the program's rhythm lays them out, days off
-  /// included.
-  void _openWeekSheet(_TrainSnapshot snapshot) {
-    AnalyticsService.capture('week_sheet_opened');
+  /// "Schedule": the next seven days as the program's rhythm lays them
+  /// out, days off included, with a heading where this week ends. Every
+  /// workout opens its preview.
+  void _openScheduleSheet(_TrainSnapshot snapshot) {
+    AnalyticsService.capture('schedule_sheet_opened');
     final quota = snapshot.quota;
     final today = TrainingScheduleService.dateOnly(snapshot.now);
-    final canStart = snapshot.trainedToday == null;
-    var number = 0;
+    final sunday = TrainingScheduleService.addDays(quota.weekStart, 6);
+    // Workouts are numbered within their week: this one carries on from
+    // what is done, the next starts over.
+    var number = quota.done;
+    var inNextWeek = false;
     var nextShown = false;
 
-    final rows = <WeekSessionRow>[
-      for (final workout in snapshot.doneThisWeek)
-        WeekSessionRow(
-          label: workout.loggedAt.isBefore(quota.weekStart)
-              ? 'DONE EARLY'
-              : 'DONE · '
-                  '${FormaDates.weekdayLong(context, workout.loggedAt).toUpperCase()}',
-          name: workout.title,
-          state: WeekSessionState.done,
-          number: ++number,
-          onTap: () => _openPastWorkout(workout),
-        ),
-    ];
-    for (final day in snapshot.weekAhead) {
+    final rows = <WeekSessionRow>[];
+    for (final day in snapshot.daysAhead) {
+      String? heading;
+      if (!inNextWeek && day.date.isAfter(sunday)) {
+        inNextWeek = true;
+        number = 0;
+        // With today a Monday the whole list is one week: no heading.
+        if (rows.isNotEmpty) heading = 'NEXT WEEK';
+      }
       final word = _dayWord(day.date, today);
       if (day.isRestDay) {
         rows.add(WeekSessionRow(
           label: word,
           name: 'Rest day',
           state: WeekSessionState.rest,
+          heading: heading,
         ));
         continue;
       }
       final isNext = !nextShown;
       nextShown = true;
       rows.add(WeekSessionRow(
-        label: isNext ? '$word · UP NEXT' : word,
+        label: word,
         name: _sessionTitle(day.sessionType),
         state: isNext ? WeekSessionState.next : WeekSessionState.upcoming,
         number: ++number,
-        onTap: isNext && canStart ? () => _openWorkoutSheet(snapshot) : null,
-      ));
-    }
-    // The next session falls past Sunday: it still gets its line.
-    if (!nextShown) {
-      rows.add(WeekSessionRow(
-        label: 'NEXT WEEK',
-        name: snapshot.metrics.today.sessionTitle,
-        state: WeekSessionState.upcoming,
-        number: ++number,
-        onTap: canStart ? () => _openWorkoutSheet(snapshot) : null,
+        heading: heading,
+        onTap: () => _openScheduledWorkout(snapshot, day),
       ));
     }
 
-    showWeekSheet(context, quota: quota, rows: rows);
+    showScheduleSheet(context, rows: rows);
   }
 
   void _openSheetExercise(ProgramSheetRow row) {
@@ -845,14 +962,18 @@ class _TrainSnapshot {
   /// today's.
   final int? nextInDays;
 
-  /// The sessions counted toward this week, oldest first — the ones
-  /// logged in it, and before them any started early last week.
-  final List<PastWorkout> doneThisWeek;
+  /// The step of the program the next workout is — what tells it apart,
+  /// in the schedule, from the ones after it.
+  final int nextStepIndex;
 
-  /// The rest of this week as the program's rhythm lays it out, today
-  /// first: sessions and the days off between them. A suggestion — any
+  /// The workout a day of the schedule holds, built to be trained today.
+  final DailyTrainingRecommendation Function(PlannedScheduleDay day)
+      recommendationFor;
+
+  /// The next seven days as the program's rhythm lays them out, today
+  /// first: workouts and the days off between them. A suggestion — any
   /// day can be trained.
-  final List<PlannedScheduleDay> weekAhead;
+  final List<PlannedScheduleDay> daysAhead;
 
   final DateTime now;
 
@@ -863,8 +984,9 @@ class _TrainSnapshot {
     required this.trainedToday,
     required this.restToday,
     required this.nextInDays,
-    required this.doneThisWeek,
-    required this.weekAhead,
+    required this.nextStepIndex,
+    required this.recommendationFor,
+    required this.daysAhead,
     required this.now,
   });
 }

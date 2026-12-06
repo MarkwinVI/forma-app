@@ -135,7 +135,7 @@ class ProgramPreviewList extends StatelessWidget {
   /// How many are named before the rest are counted.
   final int shown;
 
-  const ProgramPreviewList({super.key, required this.rows, this.shown = 3});
+  const ProgramPreviewList({super.key, required this.rows, this.shown = 4});
 
   @override
   Widget build(BuildContext context) {

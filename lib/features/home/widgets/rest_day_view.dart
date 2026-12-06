@@ -25,6 +25,11 @@ class RestDayView extends StatefulWidget {
   /// "next up" is a ruled line of the card rather than a card of its own.
   final bool contained;
 
+  /// With [contained]: the rings take whatever height is left instead of
+  /// a fixed one, and the row's button has the page's squarer corners —
+  /// for the Train tab when the day has the page to itself.
+  final bool fill;
+
   const RestDayView({
     super.key,
     this.title = 'Nothing to do today',
@@ -33,6 +38,7 @@ class RestDayView extends StatefulWidget {
     this.onTrainSomethingElse,
     this.onStartToday,
     this.contained = false,
+    this.fill = false,
   });
 
   @override
@@ -95,11 +101,15 @@ class _RestDayViewState extends State<RestDayView>
   /// so the card holds the whole rest day and nothing spills past it.
   Widget _buildContained() {
     return Column(
-      mainAxisSize: MainAxisSize.min,
+      mainAxisSize: widget.fill ? MainAxisSize.max : MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SizedBox(height: 14),
-        SizedBox(height: 196, child: Center(child: _rings())),
+        if (widget.fill)
+          Expanded(child: Center(child: _rings()))
+        else ...[
+          const SizedBox(height: 14),
+          SizedBox(height: 196, child: Center(child: _rings())),
+        ],
         const SizedBox(height: 18),
         const Text(
           'RECOVERY',
@@ -175,7 +185,8 @@ class _RestDayViewState extends State<RestDayView>
                       ),
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(999),
+                        borderRadius:
+                            BorderRadius.circular(widget.fill ? 12 : 999),
                         border: Border.all(
                           color: Colors.white.withValues(alpha: 0.16),
                         ),

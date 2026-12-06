@@ -65,40 +65,43 @@ void main() {
       expect(quota([DateTime(2026, 11, 3)]).done, 0);
     });
 
-    test('is complete at the target, and never reads past it', () {
+    test('is complete at the target, and reads past it', () {
       final week = quota([
         DateTime(2026, 11, 9),
         DateTime(2026, 11, 10),
         DateTime(2026, 11, 11),
         DateTime(2026, 11, 12, 8),
       ]);
-      expect(week.done, 3);
+      // Four days on a three-day program is four.
+      expect(week.done, 4);
       expect(week.isComplete, isTrue);
       expect(week.remaining, 0);
     });
 
-    test('a session past last week’s target opens this week', () {
-      // Four last week on a three-a-week program: the fourth was this
-      // week's first, started early.
+    test('two sessions on one day are one training day', () {
+      final week = quota([
+        DateTime(2026, 11, 9, 8),
+        DateTime(2026, 11, 9, 18),
+        DateTime(2026, 11, 11, 7),
+      ]);
+      expect(week.done, 2);
+      expect(week.remaining, 1);
+    });
+
+    test('days past last week’s target do not carry into this week', () {
+      // Four last week on a three-a-week program: this week starts at zero.
       final week = quota([
         DateTime(2026, 11, 2),
         DateTime(2026, 11, 3),
         DateTime(2026, 11, 5),
         DateTime(2026, 11, 7),
       ]);
-      expect(week.done, 1);
+      expect(week.done, 0);
     });
 
-    test('carried sessions run out over weeks with nothing logged', () {
-      // Four in the week of 26 October, nothing the week after: the one
-      // carried was that empty week's, not this one's.
-      final week = quota([
-        DateTime(2026, 10, 26),
-        DateTime(2026, 10, 27),
-        DateTime(2026, 10, 29),
-        DateTime(2026, 10, 31),
-      ]);
-      expect(week.done, 0);
+    test('a workout dated past this week counts nowhere', () {
+      // A clock set back: next week's date is not this week's day.
+      expect(quota([DateTime(2026, 11, 17)]).done, 0);
     });
 
     test('a target below one is read as one', () {

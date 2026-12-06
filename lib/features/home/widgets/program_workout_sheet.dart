@@ -5,35 +5,34 @@ import '../../../core/widgets/polished.dart';
 import '../../../core/widgets/type_led.dart';
 import 'today_workout_card.dart';
 
-/// One line of the full workout: the exercise, and its target when the day
-/// is close enough to have one ("3 × 8").
+/// One line of the full workout: the exercise, by name.
 class ProgramSheetRow {
   final String exerciseId;
   final String name;
-  final String? target;
   final TodayRowTag? tag;
 
   const ProgramSheetRow({
     this.exerciseId = '',
     required this.name,
-    this.target,
     this.tag,
   });
 }
 
-/// The list button's sheet: the whole workout the card previews, numbered,
-/// with Start still within reach at the bottom.
+/// A workout's preview: the whole of it, numbered, with Start at the
+/// bottom — the list button's sheet for today's, and what a workout in the
+/// schedule opens.
 ///
 /// Resolves once the sheet is gone. [onStart] and [onRowTap] run after it
-/// has closed, so what they open is not left under it.
+/// has closed, so what they open is not left under it. Without [onStart]
+/// the sheet is the list alone.
 Future<void> showProgramWorkoutSheet(
   BuildContext context, {
   required String kicker,
   required String title,
   required String meta,
   required List<ProgramSheetRow> rows,
-  required String startLabel,
-  required VoidCallback onStart,
+  String startLabel = 'Start',
+  VoidCallback? onStart,
   ValueChanged<ProgramSheetRow>? onRowTap,
 }) {
   return showModalBottomSheet<void>(
@@ -144,19 +143,6 @@ Future<void> showProgramWorkoutSheet(
                             ],
                           ),
                         ),
-                        if (row.target != null)
-                          Padding(
-                            padding: const EdgeInsets.only(left: 10),
-                            child: Text(
-                              row.target!,
-                              style: monoStyle(
-                                size: 11.5,
-                                weight: FontWeight.w600,
-                                letterSpacing: 0.7,
-                                color: AppColors.textSecondary,
-                              ),
-                            ),
-                          ),
                       ],
                     ),
                   );
@@ -170,12 +156,14 @@ Future<void> showProgramWorkoutSheet(
                 },
               ),
             ),
-            const SizedBox(height: 14),
-            PillButton(
-              label: startLabel,
-              radius: 999,
-              onTap: () => closeThen(onStart),
-            ),
+            if (onStart != null) ...[
+              const SizedBox(height: 14),
+              PillButton(
+                label: startLabel,
+                radius: 14,
+                onTap: () => closeThen(onStart),
+              ),
+            ],
           ],
         ),
       );

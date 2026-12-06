@@ -20,47 +20,54 @@ void main() {
     );
   }
 
-  testWidgets('the header counts the week and opens the upcoming list',
+  testWidgets('the header counts training days and opens the schedule',
       (tester) async {
     var opened = 0;
     await pump(
       tester,
-      WeekHeader(quota: quota(done: 1), onSeeUpcoming: () => opened++),
+      WeekHeader(quota: quota(done: 1), onOpenSchedule: () => opened++),
     );
 
-    expect(find.text('THIS WEEK · 1 OF 3'), findsOneWidget);
-    await tester.tap(find.text('See upcoming'));
+    expect(find.text('YOUR PROGRAM'), findsOneWidget);
+    // The count is a sentence, and says what it counts.
+    expect(
+      find.text('Trained 1 of 3 days this week', findRichText: true),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Schedule'));
     expect(opened, 1);
   });
 
-  testWidgets('the sheet lists sessions and the days off between them',
+  testWidgets('the schedule lists workouts, days off, and where the week ends',
       (tester) async {
     var openedNext = 0;
+    var openedLater = 0;
     await pump(
       tester,
       Builder(
         builder: (context) => TextButton(
-          onPressed: () => showWeekSheet(
+          onPressed: () => showScheduleSheet(
             context,
-            quota: quota(done: 1),
             rows: [
-              const WeekSessionRow(
-                label: 'DONE · MONDAY',
+              WeekSessionRow(
+                label: 'TODAY',
                 name: 'Push Day',
-                state: WeekSessionState.done,
-                number: 1,
+                state: WeekSessionState.next,
+                number: 3,
+                onTap: () => openedNext++,
               ),
               const WeekSessionRow(
-                label: 'TODAY',
+                label: 'TOMORROW',
                 name: 'Rest day',
                 state: WeekSessionState.rest,
               ),
               WeekSessionRow(
-                label: 'TOMORROW · UP NEXT',
+                label: 'MONDAY',
                 name: 'Pull Day',
-                state: WeekSessionState.next,
-                number: 2,
-                onTap: () => openedNext++,
+                state: WeekSessionState.upcoming,
+                number: 1,
+                heading: 'NEXT WEEK',
+                onTap: () => openedLater++,
               ),
             ],
           ),
@@ -71,41 +78,23 @@ void main() {
     await tester.tap(find.text('Open'));
     await tester.pumpAndSettle();
 
-    expect(find.text('This week'), findsOneWidget);
-    expect(find.text('1 of 3 done · 4 days left'), findsOneWidget);
+    expect(find.text('Schedule'), findsOneWidget);
+    expect(find.text('The next 7 days'), findsOneWidget);
     expect(find.text('Rest day'), findsOneWidget);
-    // A day off wears the moon, not a session number.
+    // A day off wears the moon, not a workout number.
     expect(find.byIcon(Icons.bedtime_rounded), findsOneWidget);
-    expect(find.text('2'), findsOneWidget);
+    // The week's end is marked, and the count starts over after it.
+    expect(find.text('NEXT WEEK'), findsOneWidget);
+    expect(find.text('3'), findsOneWidget);
+    expect(find.text('1'), findsOneWidget);
+    // No footnote under the list.
+    expect(find.textContaining('A suggested rhythm'), findsNothing);
 
-    // Only a row with somewhere to go is a way out of the sheet.
+    // A later workout is a way out of the sheet too, into its preview.
     await tester.tap(find.text('Pull Day'));
     await tester.pumpAndSettle();
-    expect(openedNext, 1);
-    expect(find.text('This week'), findsNothing);
-  });
-
-  testWidgets('a complete week says when the next one starts',
-      (tester) async {
-    await pump(
-      tester,
-      Builder(
-        builder: (context) => TextButton(
-          onPressed: () => showWeekSheet(
-            context,
-            quota: quota(done: 3),
-            rows: const [],
-          ),
-          child: const Text('Open'),
-        ),
-      ),
-    );
-    await tester.tap(find.text('Open'));
-    await tester.pumpAndSettle();
-
-    expect(
-      find.text('3 of 3 done · a new week starts Monday'),
-      findsOneWidget,
-    );
+    expect(openedLater, 1);
+    expect(openedNext, 0);
+    expect(find.text('The next 7 days'), findsNothing);
   });
 }

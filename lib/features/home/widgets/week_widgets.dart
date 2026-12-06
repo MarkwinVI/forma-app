@@ -5,19 +5,19 @@ import '../../../core/widgets/polished.dart';
 import '../../../core/widgets/type_led.dart';
 import '../weekly_quota.dart';
 
-/// The line across the top of the Train tab: how the week stands, a bar
-/// with one segment per session, and the way into the week's sessions.
+/// The top of the Train tab: whose count this is, the count in a sentence,
+/// and the way into the schedule.
 ///
-/// Quiet on purpose — a mono line, not a title — so the session in the
-/// card under it stays the one loud thing on the tab.
+/// The count is of days trained on the program and says so — a second
+/// workout on the same day, or a quick session, does not move it.
 class WeekHeader extends StatelessWidget {
   final WeeklyQuota quota;
-  final VoidCallback onSeeUpcoming;
+  final VoidCallback onOpenSchedule;
 
   const WeekHeader({
     super.key,
     required this.quota,
-    required this.onSeeUpcoming,
+    required this.onOpenSchedule,
   });
 
   @override
@@ -30,21 +30,19 @@ class WeekHeader extends StatelessWidget {
           children: [
             Expanded(
               child: Text(
-                'THIS WEEK · ${quota.done} OF ${quota.target}',
+                'YOUR PROGRAM',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: monoStyle(
                   size: 11,
                   letterSpacing: 1.65,
-                  color: quota.isComplete
-                      ? AppColors.green
-                      : AppColors.textSecondary,
+                  color: AppColors.textMuted,
                 ),
               ),
             ),
             Pressable(
-              onTap: onSeeUpcoming,
-              semanticLabel: 'See upcoming sessions',
+              onTap: onOpenSchedule,
+              semanticLabel: 'Open the schedule',
               child: Container(
                 constraints: const BoxConstraints(minHeight: 44),
                 padding: const EdgeInsets.only(left: 8),
@@ -53,7 +51,7 @@ class WeekHeader extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
-                      'See upcoming',
+                      'Schedule',
                       style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w600,
@@ -72,24 +70,30 @@ class WeekHeader extends StatelessWidget {
           ],
         ),
         Semantics(
-          label: '${quota.done} of ${quota.target} sessions done this week',
-          child: Row(
-            children: [
-              for (var index = 0; index < quota.target; index++) ...[
-                if (index > 0) const SizedBox(width: 4),
-                Expanded(
-                  child: Container(
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: index < quota.done
-                          ? AppColors.green
-                          : AppColors.surface3,
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                  ),
+          label: 'Trained ${quota.done} of ${quota.target} '
+              '${quota.target == 1 ? 'day' : 'days'} this week',
+          excludeSemantics: true,
+          child: Text.rich(
+            TextSpan(
+              children: [
+                const TextSpan(text: 'Trained '),
+                TextSpan(
+                  text: '${quota.done}',
+                  style: const TextStyle(color: AppColors.green),
+                ),
+                TextSpan(
+                  text: ' of ${quota.target} '
+                      '${quota.target == 1 ? 'day' : 'days'} this week',
                 ),
               ],
-            ],
+            ),
+            style: const TextStyle(
+              fontSize: 22,
+              fontWeight: FontWeight.w800,
+              color: AppColors.textPrimary,
+              letterSpacing: -0.5,
+              height: 1.15,
+            ),
           ),
         ),
       ],
@@ -101,7 +105,9 @@ class WeekHeader extends StatelessWidget {
 /// logged, or the week's count is met.
 class WeekDoneBody extends StatelessWidget {
   final String title;
-  final String line;
+
+  /// A line under the title; a card that has nothing to add goes without.
+  final String? line;
 
   /// Whether the words drop to the bottom of the height given, leaving
   /// the check at the top: for a card taller than these few lines.
@@ -110,7 +116,7 @@ class WeekDoneBody extends StatelessWidget {
   const WeekDoneBody({
     super.key,
     required this.title,
-    required this.line,
+    this.line,
     this.fill = false,
   });
 
@@ -145,38 +151,43 @@ class WeekDoneBody extends StatelessWidget {
             height: 1.02,
           ),
         ),
-        const SizedBox(height: 8),
-        Text(
-          line,
-          style: const TextStyle(
-            fontSize: 14.5,
-            fontWeight: FontWeight.w500,
-            color: AppColors.textSecondary,
-            height: 1.4,
+        if (line != null) ...[
+          const SizedBox(height: 8),
+          Text(
+            line!,
+            style: const TextStyle(
+              fontSize: 14.5,
+              fontWeight: FontWeight.w500,
+              color: AppColors.textSecondary,
+              height: 1.4,
+            ),
           ),
-        ),
+        ],
       ],
     );
   }
 }
 
-/// Where a session stands in the week's sheet.
-enum WeekSessionState { done, next, upcoming, rest }
+/// Where a day stands in the schedule.
+enum WeekSessionState { next, upcoming, rest }
 
-/// One line of the week's sheet: a session, or a day off between two.
+/// One line of the schedule: a workout, or a day off between two.
 class WeekSessionRow {
-  /// "DONE · MONDAY", "TODAY · UP NEXT", "SATURDAY", "NEXT WEEK".
+  /// "TODAY", "TOMORROW", "FRIDAY".
   final String label;
 
-  /// The session's name — "Pull Day" — or "Rest day".
+  /// The workout's name — "Pull Day" — or "Rest day".
   final String name;
   final WeekSessionState state;
 
-  /// Which session of the week this is; null for a day off.
+  /// Which workout of its week this is; null for a day off.
   final int? number;
 
-  /// Opens the session — a logged workout, or the one up next. Null
-  /// leaves the row as words.
+  /// A heading drawn above the row — "NEXT WEEK", on the first day past
+  /// Sunday — so the list shows where the week's count starts over.
+  final String? heading;
+
+  /// Opens the workout's preview. Null leaves the row as words.
   final VoidCallback? onTap;
 
   const WeekSessionRow({
@@ -184,16 +195,15 @@ class WeekSessionRow {
     required this.name,
     required this.state,
     this.number,
+    this.heading,
     this.onTap,
   });
 }
 
-/// The week behind "See upcoming": what is done, then the days still
-/// ahead in order — sessions and the days off between them — and the one
-/// rule the model has.
-Future<void> showWeekSheet(
+/// The schedule behind the header's link: the next seven days in order —
+/// workouts and the days off between them — with the week's end marked.
+Future<void> showScheduleSheet(
   BuildContext context, {
-  required WeeklyQuota quota,
   required List<WeekSessionRow> rows,
 }) {
   return showModalBottomSheet<void>(
@@ -204,11 +214,6 @@ Future<void> showWeekSheet(
     barrierColor: Colors.black.withValues(alpha: 0.6),
     builder: (sheetContext) {
       final media = MediaQuery.of(sheetContext);
-      final days = quota.daysLeft;
-      final sub = quota.isComplete
-          ? '${quota.done} of ${quota.target} done · a new week starts Monday'
-          : '${quota.done} of ${quota.target} done · '
-              '$days ${days == 1 ? 'day' : 'days'} left';
 
       return Container(
         constraints: BoxConstraints(maxHeight: media.size.height * 0.82),
@@ -233,7 +238,7 @@ Future<void> showWeekSheet(
             ),
             const SizedBox(height: 18),
             const Text(
-              'This week',
+              'Schedule',
               style: TextStyle(
                 fontSize: 30,
                 fontWeight: FontWeight.w800,
@@ -242,9 +247,9 @@ Future<void> showWeekSheet(
               ),
             ),
             const SizedBox(height: 6),
-            Text(
-              sub,
-              style: const TextStyle(
+            const Text(
+              'The next 7 days',
+              style: TextStyle(
                 fontSize: 14,
                 fontWeight: FontWeight.w500,
                 color: AppColors.textSecondary,
@@ -256,25 +261,38 @@ Future<void> showWeekSheet(
                 shrinkWrap: true,
                 padding: EdgeInsets.zero,
                 itemCount: rows.length,
-                itemBuilder: (context, index) => _WeekSheetRow(
-                  row: rows[index],
-                  onTap: rows[index].onTap == null
-                      ? null
-                      : () {
-                          Navigator.of(sheetContext).pop();
-                          rows[index].onTap!();
-                        },
+                itemBuilder: (context, index) => Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (rows[index].heading case final heading?)
+                      Container(
+                        padding: const EdgeInsets.only(top: 22, bottom: 10),
+                        decoration: const BoxDecoration(
+                          border: Border(
+                            top: BorderSide(color: AppColors.divider),
+                          ),
+                        ),
+                        child: Text(
+                          heading,
+                          style: monoStyle(
+                            size: 11,
+                            letterSpacing: 1.65,
+                            color: AppColors.textMuted,
+                          ),
+                        ),
+                      ),
+                    _WeekSheetRow(
+                      row: rows[index],
+                      onTap: rows[index].onTap == null
+                          ? null
+                          : () {
+                              Navigator.of(sheetContext).pop();
+                              rows[index].onTap!();
+                            },
+                    ),
+                  ],
                 ),
-              ),
-            ),
-            const SizedBox(height: 14),
-            const Text(
-              'A suggested rhythm, not a schedule: train on any day you '
-              'like. A session you don’t get to carries into next week.',
-              style: TextStyle(
-                fontSize: 13.5,
-                color: AppColors.textSecondary,
-                height: 1.45,
               ),
             ),
           ],
@@ -294,7 +312,6 @@ class _WeekSheetRow extends StatelessWidget {
   });
 
   Color get _tone => switch (row.state) {
-        WeekSessionState.done => AppColors.green,
         WeekSessionState.next => AppColors.accentPrimary,
         WeekSessionState.upcoming ||
         WeekSessionState.rest =>
@@ -303,7 +320,6 @@ class _WeekSheetRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final done = row.state == WeekSessionState.done;
     final content = Container(
       padding: const EdgeInsets.symmetric(vertical: 14),
       decoration: const BoxDecoration(
@@ -316,38 +332,29 @@ class _WeekSheetRow extends StatelessWidget {
             height: 28,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: done ? AppColors.greenSoft : null,
-              border: done
-                  ? null
-                  : Border.all(
-                      color: row.state == WeekSessionState.next
-                          ? AppColors.accentPrimary
-                          : AppColors.surface3,
-                      width: 1.5,
-                    ),
+              border: Border.all(
+                color: row.state == WeekSessionState.next
+                    ? AppColors.accentPrimary
+                    : AppColors.surface3,
+                width: 1.5,
+              ),
             ),
             alignment: Alignment.center,
             child: ExcludeSemantics(
-              child: done
+              child: row.number == null
                   ? const Icon(
-                      Icons.check_rounded,
-                      size: 16,
-                      color: AppColors.green,
+                      Icons.bedtime_rounded,
+                      size: 14,
+                      color: AppColors.textMuted,
                     )
-                  : row.number == null
-                      ? const Icon(
-                          Icons.bedtime_rounded,
-                          size: 14,
-                          color: AppColors.textMuted,
-                        )
-                      : Text(
-                          '${row.number}',
-                          style: monoStyle(
-                            size: 12,
-                            letterSpacing: 0,
-                            color: _tone,
-                          ),
-                        ),
+                  : Text(
+                      '${row.number}',
+                      style: monoStyle(
+                        size: 12,
+                        letterSpacing: 0,
+                        color: _tone,
+                      ),
+                    ),
             ),
           ),
           const SizedBox(width: 14),

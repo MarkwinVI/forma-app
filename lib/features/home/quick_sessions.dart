@@ -141,6 +141,12 @@ class QuickSession {
 }
 
 class QuickSessions {
+  /// Whether quick sessions are offered at all. Off while their content is
+  /// unfinished: the Train tab then gives the day the whole page. Turning
+  /// this on brings the section, and the card the day sits in above it,
+  /// straight back — nothing else needs to change.
+  static bool enabled = false;
+
   QuickSessions._();
 
   static const _bar = 'assets/quick_sessions/bar.jpg';
