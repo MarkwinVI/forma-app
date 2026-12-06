@@ -1629,7 +1629,7 @@ class _DaysSheetState extends State<_DaysSheet> {
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              '/ week',
+                              option == 1 ? 'day' : 'days',
                               style: TextStyle(
                                 fontSize: 11,
                                 fontWeight: FontWeight.w600,
@@ -1644,18 +1644,6 @@ class _DaysSheetState extends State<_DaysSheet> {
                     ),
                   ],
                 ],
-              ),
-            ),
-            const Padding(
-              padding: EdgeInsets.fromLTRB(16, 14, 16, 0),
-              child: Text(
-                'Train on any days you like. Sessions repeat in order, and '
-                'one you don’t get to carries into next week.',
-                style: TextStyle(
-                  fontSize: 12.5,
-                  color: AppColors.textMuted,
-                  height: 1.5,
-                ),
               ),
             ),
           ],
