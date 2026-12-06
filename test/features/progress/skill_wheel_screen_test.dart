@@ -1,4 +1,6 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forma_app/core/widgets/tab_reset.dart';
 import 'package:forma_app/features/progress/widgets/skill_wheel.dart';
@@ -66,6 +68,24 @@ Future<void> _flyIn(WidgetTester tester) async {
 Future<void> _outliveToast(WidgetTester tester) async {
   await tester.pump(const Duration(milliseconds: 2500));
   await tester.pump(const Duration(milliseconds: 400));
+}
+
+/// The platform channel's method names as they are called, so a test can
+/// tell whether the back button went past Flutter to leave the app.
+List<String> _recordPlatformCalls(WidgetTester tester) {
+  final calls = <String>[];
+  tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+    SystemChannels.platform,
+    (call) async {
+      calls.add(call.method);
+      return null;
+    },
+  );
+  addTearDown(
+    () => tester.binding.defaultBinaryMessenger
+        .setMockMethodCallHandler(SystemChannels.platform, null),
+  );
+  return calls;
 }
 
 void main() {
@@ -783,6 +803,125 @@ void main() {
     expect(find.text('Done'), findsNothing);
     expect(find.text('ACTIVE SKILL TREES'), findsNothing);
     expect(reset.fire(), isFalse);
+  });
+
+  testWidgets(
+      "Android's back button pulls a focused tree out to the wheel, then "
+      'leaves', (tester) async {
+    final platformCalls = _recordPlatformCalls(tester);
+    await tester.pumpWidget(_host(SkillWheelScreen(
+      families: _families(),
+      initialCategoryId: 'a',
+      onOpenExercise: (_) {},
+    )));
+    await _flyIn(tester);
+    expect(find.text('Pullups'), findsOneWidget);
+    expect(find.byType(WheelExerciseCard), findsOneWidget);
+
+    // First press: the tree lets go, the screen stays.
+    await tester.binding.handlePopRoute();
+    await _flyIn(tester);
+    expect(find.text('Skill Trees'), findsOneWidget);
+    expect(find.byType(WheelExerciseCard), findsNothing);
+    expect(platformCalls, isNot(contains('SystemNavigator.pop')));
+
+    // Second press: nothing left to undo here, so it goes past the screen.
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    expect(platformCalls, contains('SystemNavigator.pop'));
+  });
+
+  testWidgets("Android's back button ends edit mode on the overview",
+      (tester) async {
+    final platformCalls = _recordPlatformCalls(tester);
+    await tester.pumpWidget(_host(SkillWheelScreen(
+      families: _families(),
+      activeCategoryIds: const {'a'},
+      editable: true,
+      onTrainNode: (_, __) async => true,
+      onStopTraining: (_) async => true,
+      onOpenExercise: (_) {},
+    )));
+    await tester.pump(const Duration(milliseconds: 800));
+    await tester.tap(find.text('Edit'));
+    await _settle(tester);
+    expect(find.text('Done'), findsOneWidget);
+
+    await tester.binding.handlePopRoute();
+    await _settle(tester);
+    expect(find.text('Edit'), findsOneWidget);
+    expect(find.text('Done'), findsNothing);
+    expect(platformCalls, isNot(contains('SystemNavigator.pop')));
+  });
+
+  testWidgets("for a host, Android's back button in edit mode is Done",
+      (tester) async {
+    var done = 0;
+    await tester.pumpWidget(_host(SkillWheelScreen(
+      families: _families(),
+      activeCategoryIds: const {'a'},
+      editable: true,
+      startEditing: true,
+      onDone: () => done++,
+      onTrainNode: (_, __) async => true,
+      onStopTraining: (_) async => true,
+      onOpenExercise: (_) {},
+    )));
+    await tester.pump(const Duration(milliseconds: 800));
+
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    expect(done, 1);
+  });
+
+  testWidgets(
+      'a tree whose back arrow leaves the screen leaves on the back button '
+      'too', (tester) async {
+    final navigator = GlobalKey<NavigatorState>();
+    await tester.pumpWidget(MaterialApp(
+      navigatorKey: navigator,
+      home: const Scaffold(body: Text('underneath')),
+    ));
+    navigator.currentState!.push(MaterialPageRoute<void>(
+      builder: (context) => Scaffold(
+        body: SkillWheelScreen(
+          families: _families(),
+          initialCategoryId: 'a',
+          exitOnTreeBack: true,
+          onBack: () => Navigator.of(context).pop(),
+          onOpenExercise: (_) {},
+        ),
+      ),
+    ));
+    await _flyIn(tester);
+    expect(find.byType(SkillWheelScreen), findsOneWidget);
+
+    await tester.binding.handlePopRoute();
+    await _flyIn(tester);
+    expect(find.byType(SkillWheelScreen), findsNothing);
+    expect(find.text('underneath'), findsOneWidget);
+  });
+
+  testWidgets('off Android the screen never holds the route back',
+      (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    try {
+      await tester.pumpWidget(_host(SkillWheelScreen(
+        families: _families(),
+        initialCategoryId: 'a',
+        onOpenExercise: (_) {},
+      )));
+      await _flyIn(tester);
+      final scope = tester.widget(find
+          .descendant(
+            of: find.byType(SkillWheelScreen),
+            matching: find.byWidgetPredicate((widget) => widget is PopScope),
+          )
+          .first) as PopScope;
+      expect(scope.canPop, isTrue);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
   });
 
   testWidgets('leaving the tab ends the edit, and keeps the tree',

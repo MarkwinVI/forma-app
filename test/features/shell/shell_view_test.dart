@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forma_app/core/widgets/app_nav_bar.dart';
 import 'package:forma_app/core/widgets/tab_reset.dart';
 import 'package:forma_app/data/services/membership_service.dart';
+import 'package:forma_app/features/home/home_view.dart';
 import 'package:forma_app/features/progress/progress_view.dart';
 import 'package:forma_app/features/shell/shell_view.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -137,6 +139,100 @@ void main() {
     await tester.tap(navItem('Progress'));
     await tester.pumpAndSettle();
     expect(resets, 2);
+  });
+
+  List<String> recordPlatformCalls(WidgetTester tester) {
+    final calls = <String>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        calls.add(call.method);
+        return null;
+      },
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger
+          .setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+    return calls;
+  }
+
+  testWidgets("Android's back button pops a page pushed inside the tab",
+      (tester) async {
+    final platformCalls = recordPlatformCalls(tester);
+    await pumpShell(tester);
+    await pushDeepPage(tester);
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('deep page'), findsNothing);
+    expect(find.byType(ProgressView), findsOneWidget);
+    expect(platformCalls, isNot(contains('SystemNavigator.pop')));
+  });
+
+  testWidgets(
+      "Android's back button on another tab returns to Progress, and only "
+      'from there leaves the app', (tester) async {
+    final platformCalls = recordPlatformCalls(tester);
+    await pumpShell(tester);
+
+    await tester.tap(navItem('Train'));
+    await tester.pumpAndSettle();
+    expect(find.byType(HomeView), findsOneWidget);
+    expect(find.byType(ProgressView), findsNothing);
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(ProgressView), findsOneWidget);
+    expect(find.byType(HomeView), findsNothing);
+    expect(platformCalls, isNot(contains('SystemNavigator.pop')));
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(platformCalls, contains('SystemNavigator.pop'));
+  });
+
+  testWidgets(
+      "Android's back button asks a tab's index page first when it holds "
+      'a deeper state of its own (the focused skill tree)', (tester) async {
+    final platformCalls = recordPlatformCalls(tester);
+    await pumpShell(tester);
+
+    // Stand in for the skill wheel with a tree in focus: the tab's only
+    // page, holding the back button the way SkillWheelScreen does.
+    final holding = ValueNotifier<bool>(true);
+    addTearDown(holding.dispose);
+    var asked = 0;
+    Navigator.of(tester.element(find.byType(ProgressView))).pushReplacement(
+      PageRouteBuilder<void>(
+        pageBuilder: (_, __, ___) => ValueListenableBuilder<bool>(
+          valueListenable: holding,
+          builder: (_, held, __) => PopScope(
+            canPop: !held,
+            onPopInvokedWithResult: (didPop, _) {
+              if (didPop) return;
+              asked++;
+              holding.value = false;
+            },
+            child: const Scaffold(body: Center(child: Text('index page'))),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // First press: the page undoes its own layer; nothing is popped.
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(asked, 1);
+    expect(find.text('index page'), findsOneWidget);
+    expect(platformCalls, isNot(contains('SystemNavigator.pop')));
+
+    // Second press: nothing held any more, so the app is left.
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(asked, 1);
+    expect(platformCalls, contains('SystemNavigator.pop'));
   });
 
   testWidgets(

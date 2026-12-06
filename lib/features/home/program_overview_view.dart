@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/theme/app_colors.dart';
@@ -1793,92 +1794,101 @@ class _EquipmentSheetState extends State<_EquipmentSheet> {
     final dirty = _dirty;
     final some = _kind == SetupEquipment.some;
 
-    return SheetShell(
-      title: _grid ? 'Some equipment' : 'Equipment',
-      sub: _grid
-          ? 'Tick everything you can train with'
-          : 'What you have to train with',
-      showClose: !_grid,
-      onBack: _grid ? _closeGrid : null,
-      footer: _grid
-          ? PillButton(
-              label: equipmentDoneLabel(_items),
-              onTap: _items.isEmpty ? null : _closeGrid,
-            )
-          : PillButton(
-              label: dirty ? 'Save changes' : 'No changes yet',
-              onTap: dirty ? () => Navigator.of(context).pop(_answer) : null,
-            ),
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
-        child: _grid
-            ? Column(
-                children: [
-                  EquipmentTileGrid(picked: _items, onToggle: _toggle),
-                  if (_items.isNotEmpty &&
-                      !_items.contains(EquipmentItem.pullUpBar))
-                    const Padding(
-                      padding: EdgeInsets.fromLTRB(2, 14, 2, 0),
-                      child: Text(
-                        kPullUpBarNote,
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          color: AppColors.textMuted,
-                          height: 1.5,
-                        ),
-                      ),
-                    ),
-                ],
+    // Android's back button steps out of the grid to the sheet's first
+    // page, like the back arrow, before a second press closes the sheet.
+    return PopScope(
+      canPop: !_grid || defaultTargetPlatform != TargetPlatform.android,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _closeGrid();
+      },
+      child: SheetShell(
+        title: _grid ? 'Some equipment' : 'Equipment',
+        sub: _grid
+            ? 'Tick everything you can train with'
+            : 'What you have to train with',
+        showClose: !_grid,
+        onBack: _grid ? _closeGrid : null,
+        footer: _grid
+            ? PillButton(
+                label: equipmentDoneLabel(_items),
+                onTap: _items.isEmpty ? null : _closeGrid,
               )
-            : Column(
-                children: [
-                  _SheetRadioRow(
-                    selected: _kind == SetupEquipment.fullGym,
-                    label: 'Full gym',
-                    sub: 'Pull-up bar, rings, barbells',
-                    onTap: () => setState(() => _kind = SetupEquipment.fullGym),
-                  ),
-                  const SizedBox(height: 10),
-                  _SheetRadioRow(
-                    selected: _kind == SetupEquipment.none,
-                    label: 'No equipment',
-                    sub: 'Training at home or outdoors',
-                    onTap: () => setState(() => _kind = SetupEquipment.none),
-                  ),
-                  const SizedBox(height: 10),
-                  SomeEquipmentRow(
-                    selected: some,
-                    items: _items,
-                    onTap: _openGrid,
-                  ),
-                  if (equipmentNeedsBarNote(_answer))
-                    const Padding(
-                      padding: EdgeInsets.fromLTRB(2, 12, 2, 0),
-                      child: Text(
-                        kPullUpBarNote,
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          color: AppColors.textMuted,
-                          height: 1.5,
-                        ),
-                      ),
-                    ),
-                  if (dirty)
-                    const Padding(
-                      padding: EdgeInsets.fromLTRB(2, 12, 2, 0),
-                      child: Text(
-                        'Trees you haven’t started yet are planned again for '
-                        'the new equipment. Trees with progress keep their '
-                        'path.',
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          color: AppColors.textMuted,
-                          height: 1.5,
-                        ),
-                      ),
-                    ),
-                ],
+            : PillButton(
+                label: dirty ? 'Save changes' : 'No changes yet',
+                onTap: dirty ? () => Navigator.of(context).pop(_answer) : null,
               ),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
+          child: _grid
+              ? Column(
+                  children: [
+                    EquipmentTileGrid(picked: _items, onToggle: _toggle),
+                    if (_items.isNotEmpty &&
+                        !_items.contains(EquipmentItem.pullUpBar))
+                      const Padding(
+                        padding: EdgeInsets.fromLTRB(2, 14, 2, 0),
+                        child: Text(
+                          kPullUpBarNote,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: AppColors.textMuted,
+                            height: 1.5,
+                          ),
+                        ),
+                      ),
+                  ],
+                )
+              : Column(
+                  children: [
+                    _SheetRadioRow(
+                      selected: _kind == SetupEquipment.fullGym,
+                      label: 'Full gym',
+                      sub: 'Pull-up bar, rings, barbells',
+                      onTap: () =>
+                          setState(() => _kind = SetupEquipment.fullGym),
+                    ),
+                    const SizedBox(height: 10),
+                    _SheetRadioRow(
+                      selected: _kind == SetupEquipment.none,
+                      label: 'No equipment',
+                      sub: 'Training at home or outdoors',
+                      onTap: () => setState(() => _kind = SetupEquipment.none),
+                    ),
+                    const SizedBox(height: 10),
+                    SomeEquipmentRow(
+                      selected: some,
+                      items: _items,
+                      onTap: _openGrid,
+                    ),
+                    if (equipmentNeedsBarNote(_answer))
+                      const Padding(
+                        padding: EdgeInsets.fromLTRB(2, 12, 2, 0),
+                        child: Text(
+                          kPullUpBarNote,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: AppColors.textMuted,
+                            height: 1.5,
+                          ),
+                        ),
+                      ),
+                    if (dirty)
+                      const Padding(
+                        padding: EdgeInsets.fromLTRB(2, 12, 2, 0),
+                        child: Text(
+                          'Trees you haven’t started yet are planned again for '
+                          'the new equipment. Trees with progress keep their '
+                          'path.',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: AppColors.textMuted,
+                            height: 1.5,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+        ),
       ),
     );
   }

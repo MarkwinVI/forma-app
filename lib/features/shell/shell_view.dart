@@ -51,6 +51,12 @@ class _ShellViewState extends State<ShellView> {
     for (var i = 0; i < 4; i++) _TabStackObserver(_onTabStackChanged),
   ];
 
+  /// Whether each tab has something for the system back button to undo:
+  /// a page on its stack, or an index page holding a deeper state of its
+  /// own behind a [PopScope] (a focused skill tree). Each tab's navigator
+  /// reports it with a [NavigationNotification].
+  final _tabHandlesBack = [for (var i = 0; i < 4; i++) false];
+
   /// One reset signal per tab, for index pages whose "deeper" state lives
   /// inside a widget rather than on the navigator stack (the Progress
   /// tab's focused skill tree). Fired on a re-tap once nothing is left to
@@ -186,18 +192,24 @@ class _ShellViewState extends State<ShellView> {
       );
     }
 
-    final activeTabCanPop =
-        _tabNavigatorKeys[currentIndex].currentState?.canPop() ?? false;
+    final activeTabHandlesBack = _tabHandlesBack[currentIndex] ||
+        (_tabNavigatorKeys[currentIndex].currentState?.canPop() ?? false);
 
-    // The system back gesture unwinds the active tab's stack before it is
-    // allowed to leave the app.
+    // Android's back button works from the inside out: it first undoes
+    // whatever the active tab has open (a pushed page, a focused skill
+    // tree), then returns to Progress, the tab the app opens on, and only
+    // from there leaves the app.
     return MembershipScope(
       service: MembershipService.instance,
       child: PopScope(
-        canPop: !activeTabCanPop,
+        canPop: !activeTabHandlesBack && currentIndex == _progressTab,
         onPopInvokedWithResult: (didPop, _) {
           if (didPop) return;
-          _tabNavigatorKeys[currentIndex].currentState?.maybePop();
+          if (activeTabHandlesBack) {
+            _tabNavigatorKeys[currentIndex].currentState?.maybePop();
+          } else {
+            _selectTab(_progressTab);
+          }
         },
         child: Scaffold(
           extendBody: true,
@@ -205,19 +217,29 @@ class _ShellViewState extends State<ShellView> {
             index: currentIndex,
             children: [
               for (var i = 0; i < 4; i++)
-                Navigator(
-                  key: _tabNavigatorKeys[i],
-                  observers: [_tabStackObservers[i]],
-                  onGenerateRoute: (settings) => MaterialPageRoute(
-                    settings: settings,
-                    builder: (_) => TabReset(
-                      notifier: _tabResetNotifiers[i],
-                      child: PrimaryScrollController(
-                        controller: _tabScrollControllers[i],
-                        child: ValueListenableBuilder<int>(
-                          valueListenable: _activeIndex,
-                          builder: (_, activeIndex, __) =>
-                              _tabPage(i, activeIndex),
+                NotificationListener<NavigationNotification>(
+                  onNotification: (notification) {
+                    if (_tabHandlesBack[i] != notification.canHandlePop) {
+                      setState(
+                        () => _tabHandlesBack[i] = notification.canHandlePop,
+                      );
+                    }
+                    return false;
+                  },
+                  child: Navigator(
+                    key: _tabNavigatorKeys[i],
+                    observers: [_tabStackObservers[i]],
+                    onGenerateRoute: (settings) => MaterialPageRoute(
+                      settings: settings,
+                      builder: (_) => TabReset(
+                        notifier: _tabResetNotifiers[i],
+                        child: PrimaryScrollController(
+                          controller: _tabScrollControllers[i],
+                          child: ValueListenableBuilder<int>(
+                            valueListenable: _activeIndex,
+                            builder: (_, activeIndex, __) =>
+                                _tabPage(i, activeIndex),
+                          ),
                         ),
                       ),
                     ),

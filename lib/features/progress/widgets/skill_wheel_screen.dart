@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
@@ -196,6 +197,29 @@ class _SkillWheelScreenState extends State<SkillWheelScreen> {
       _treeBack();
     } else if (_editing) {
       _tabReset?.markHandled();
+      _finishEditing();
+    }
+  }
+
+  /// Whether Android's back button has a layer of this screen to undo
+  /// before it may leave: a focused tree that pulls out to the wheel, or
+  /// edit mode. A tree whose own back arrow leaves the screen is left to
+  /// the route. Only Android has the button; elsewhere the route's own
+  /// back gesture stays as it was.
+  bool get _backUnwinds {
+    if (defaultTargetPlatform != TargetPlatform.android) return false;
+    if (_sel != null) {
+      return !(widget.exitOnTreeBack && widget.onBack != null);
+    }
+    return _editing;
+  }
+
+  /// The back button, one layer at a time, the way the re-tap does it:
+  /// the tree's back arrow first, then Done.
+  void _onSystemBack() {
+    if (_sel != null) {
+      _treeBack();
+    } else if (_editing) {
       _finishEditing();
     }
   }
@@ -535,254 +559,260 @@ class _SkillWheelScreenState extends State<SkillWheelScreen> {
         ? 'Select the skill tree you wish to edit'
         : 'Choose the exercise you want to train.';
 
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        // Where the performance sheet rests: just under the wheel band. The
-        // header height mirrors the compact header row below; the band
-        // height is the wheel's overview framing scaled to width.
-        const headerHeight = 54.0;
-        final bandHeight =
-            SkillWheel.overviewBandHeight * constraints.maxWidth / 400;
-        final minFraction =
-            (1 - (headerHeight + bandHeight) / constraints.maxHeight)
-                .clamp(0.15, 0.9);
-
-        return Stack(
-          fit: StackFit.expand,
-          children: [
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Compact header: one row pinned at the very top, so the
-                // wheel below gets the vertical room. The focused view takes
-                // extra breathing room under the title.
-                Padding(
-                  // With a back arrow the row starts 12pt earlier: the
-                  // arrow's 44pt box centres its glyph where the bare 22pt
-                  // glyph used to sit, and the title keeps its old left edge.
-                  padding: EdgeInsets.fromLTRB(
-                    _sel != null || widget.onBack != null ? 10 : 22,
-                    7,
-                    22,
-                    _sel == null ? 3 : 15,
-                  ),
-                  child: SizedBox(
-                    // Tall enough for the 30px title's full line box and for
-                    // the 44pt hit areas of the icons beside it.
-                    height: 44,
-                    child: Row(
-                      children: [
-                        if (_sel != null)
-                          _HeaderIconButton(
-                            icon: Icons.arrow_back_ios_new_rounded,
-                            semanticLabel: 'Back',
-                            onTap: _treeBack,
-                          )
-                        else if (widget.onBack != null)
-                          _HeaderIconButton(
-                            icon: Icons.arrow_back_ios_new_rounded,
-                            semanticLabel: 'Back',
-                            onTap: widget.onBack,
-                          ),
-                        Expanded(
-                          // A title too long for the row — "Edit Handstand
-                          // Pushups" — scales down to fit rather than
-                          // losing its end to an ellipsis.
-                          child: Align(
-                            alignment: Alignment.centerLeft,
-                            child: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              alignment: Alignment.centerLeft,
-                              child: Text(
-                                title,
-                                maxLines: 1,
-                                style: const TextStyle(
-                                  fontSize: 30,
-                                  fontWeight: FontWeight.w800,
-                                  letterSpacing: -0.9,
-                                  color: AppColors.textPrimary,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                        if (widget.editable && !adding) ...[
-                          const SizedBox(width: 12),
-                          _EditPill(
-                            editing: _editing,
-                            onTap: _editing ? _finishEditing : _startEditing,
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                ),
-                // Editing: the hint strip under the title says what a tap
-                // does now — pick a tree on the overview, a step in a
-                // focused tree. It unfolds with the mode and folds away
-                // with it.
-                AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 220),
-                  switchInCurve: Curves.easeOut,
-                  switchOutCurve: Curves.easeIn,
-                  transitionBuilder: (child, animation) => FadeTransition(
-                    opacity: animation,
-                    child: SizeTransition(
-                      sizeFactor: animation,
-                      axisAlignment: -1,
-                      child: child,
-                    ),
-                  ),
-                  child: _editing
-                      ? _EditHint(
-                          key: ValueKey(hint),
-                          message: hint,
-                        )
-                      : const SizedBox.shrink(key: ValueKey('no-hint')),
-                ),
-                // Natural height where there is room, shrunk to fit where
-                // there is not — the panel below always keeps a share.
-                ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxHeight: constraints.maxHeight * 0.62,
-                  ),
-                  child: SkillWheel(
-                    families: widget.families,
-                    controller: _wheelController,
-                    activeCategoryIds: widget.activeCategoryIds,
-                    lockedCategoryIds: widget.treeLocks.keys.toSet(),
-                    initialSelected: isolated ? _sel : null,
-                    initialFocus: isolated ? _focus : 0,
-                    hideUnfocused: isolated,
-                    lockFamily: isolated,
-                    onChanged: (sel, focus) => setState(() {
-                      if (sel != null && sel != _sel) _reportTreeOpened(sel);
-                      _sel = sel;
-                      _focus = focus;
-                    }),
-                    // A node tapped on the focused tree is a step tapped.
-                    onNodeTap: _pickStep,
-                  ),
-                ),
-                Expanded(
-                  child: family == null
-                      // Edit and Done cross-fade the overview's panel: the
-                      // list of progressions in, the performance sheet
-                      // (below, in the stack) sliding away.
-                      ? AnimatedSwitcher(
-                          duration: const Duration(milliseconds: 260),
-                          child: _editing
-                              ? _ProgressionsPanel(
-                                  key: const ValueKey('progressions'),
-                                  families: widget.families,
-                                  activeCategoryIds: widget.activeCategoryIds,
-                                  treeLocks: widget.treeLocks,
-                                  bottomInset: bottomInset,
-                                  onOpenFamily: (index) =>
-                                      _wheelController.goTo(
-                                    index,
-                                    widget.families[index].activeFlatIndex,
-                                  ),
-                                )
-                              : widget.performance == null
-                                  // Viewing with nothing else under the
-                                  // wheel: the same guidance the editing
-                                  // overview gives, in one line.
-                                  ? _ReadOnlyOverviewNote(
-                                      key: const ValueKey('note'),
-                                      hasEdit: widget.editable,
-                                    )
-                                  : const SizedBox.shrink(
-                                      key: ValueKey('sheet-room'),
-                                    ),
-                        )
-                      : DecoratedBox(
-                          decoration: const BoxDecoration(
-                            border: Border(
-                              top: BorderSide(color: AppColors.divider),
-                            ),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              // The lock note is pinned above the list — it
-                              // must stay in view while the steps scroll
-                              // under it.
-                              if (lock != null)
-                                Padding(
-                                  padding:
-                                      const EdgeInsets.fromLTRB(22, 12, 22, 0),
-                                  child: _TreeLockBanner(lock: lock),
-                                ),
-                              Expanded(
-                                child: WheelExerciseCard(
-                                  family: family,
-                                  focus: _focus,
-                                  bottomInset: bottomInset,
-                                  stepStats: widget.stepStats,
-                                  editing: _editing,
-                                  onPickStep: _pickStep,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                ),
-              ],
-            ),
-            // The system-style back swipe: a rightward drag starting at the
-            // screen's left edge pulls out of the focused tree. Taps pass
-            // through, so the back arrow underneath keeps working.
-            if (family != null)
-              Positioned(
-                left: 0,
-                top: 0,
-                bottom: 0,
-                width: 28,
-                child: GestureDetector(
-                  behavior: HitTestBehavior.translucent,
-                  onHorizontalDragStart: (_) => _edgeDragDx = 0,
-                  onHorizontalDragUpdate: (d) => _edgeDragDx += d.delta.dx,
-                  onHorizontalDragEnd: (_) {
-                    if (_edgeDragDx > 50) _treeBack();
-                  },
-                ),
-              ),
-            // MY PERFORMANCE rides in a sheet: resting just under the wheel,
-            // draggable up to snap over it at the top of the page, and back
-            // down to the resting view. Edit slides it off the bottom and
-            // Done brings it back; while it is away it takes no touches.
-            if (family == null && widget.performance != null)
-              IgnorePointer(
-                ignoring: _editing,
-                child: AnimatedSlide(
-                  offset: _editing ? const Offset(0, 1) : Offset.zero,
-                  duration: const Duration(milliseconds: 320),
-                  curve: Curves.easeOutCubic,
-                  child: DraggableScrollableSheet(
-                    initialChildSize: minFraction,
-                    minChildSize: minFraction,
-                    maxChildSize: 1.0,
-                    snap: true,
-                    builder: (context, scrollController) => DecoratedBox(
-                      decoration: const BoxDecoration(
-                        color: AppColors.bg,
-                        border: Border(
-                          top: BorderSide(color: AppColors.divider),
-                        ),
-                      ),
-                      child: PerformancePanel(
-                        overview: widget.performance!,
-                        controller: scrollController,
-                        bottomInset: bottomInset,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-          ],
-        );
+    return PopScope(
+      canPop: !_backUnwinds,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _onSystemBack();
       },
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          // Where the performance sheet rests: just under the wheel band. The
+          // header height mirrors the compact header row below; the band
+          // height is the wheel's overview framing scaled to width.
+          const headerHeight = 54.0;
+          final bandHeight =
+              SkillWheel.overviewBandHeight * constraints.maxWidth / 400;
+          final minFraction =
+              (1 - (headerHeight + bandHeight) / constraints.maxHeight)
+                  .clamp(0.15, 0.9);
+
+          return Stack(
+            fit: StackFit.expand,
+            children: [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Compact header: one row pinned at the very top, so the
+                  // wheel below gets the vertical room. The focused view takes
+                  // extra breathing room under the title.
+                  Padding(
+                    // With a back arrow the row starts 12pt earlier: the
+                    // arrow's 44pt box centres its glyph where the bare 22pt
+                    // glyph used to sit, and the title keeps its old left edge.
+                    padding: EdgeInsets.fromLTRB(
+                      _sel != null || widget.onBack != null ? 10 : 22,
+                      7,
+                      22,
+                      _sel == null ? 3 : 15,
+                    ),
+                    child: SizedBox(
+                      // Tall enough for the 30px title's full line box and for
+                      // the 44pt hit areas of the icons beside it.
+                      height: 44,
+                      child: Row(
+                        children: [
+                          if (_sel != null)
+                            _HeaderIconButton(
+                              icon: Icons.arrow_back_ios_new_rounded,
+                              semanticLabel: 'Back',
+                              onTap: _treeBack,
+                            )
+                          else if (widget.onBack != null)
+                            _HeaderIconButton(
+                              icon: Icons.arrow_back_ios_new_rounded,
+                              semanticLabel: 'Back',
+                              onTap: widget.onBack,
+                            ),
+                          Expanded(
+                            // A title too long for the row — "Edit Handstand
+                            // Pushups" — scales down to fit rather than
+                            // losing its end to an ellipsis.
+                            child: Align(
+                              alignment: Alignment.centerLeft,
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                alignment: Alignment.centerLeft,
+                                child: Text(
+                                  title,
+                                  maxLines: 1,
+                                  style: const TextStyle(
+                                    fontSize: 30,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: -0.9,
+                                    color: AppColors.textPrimary,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                          if (widget.editable && !adding) ...[
+                            const SizedBox(width: 12),
+                            _EditPill(
+                              editing: _editing,
+                              onTap: _editing ? _finishEditing : _startEditing,
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                  // Editing: the hint strip under the title says what a tap
+                  // does now — pick a tree on the overview, a step in a
+                  // focused tree. It unfolds with the mode and folds away
+                  // with it.
+                  AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 220),
+                    switchInCurve: Curves.easeOut,
+                    switchOutCurve: Curves.easeIn,
+                    transitionBuilder: (child, animation) => FadeTransition(
+                      opacity: animation,
+                      child: SizeTransition(
+                        sizeFactor: animation,
+                        axisAlignment: -1,
+                        child: child,
+                      ),
+                    ),
+                    child: _editing
+                        ? _EditHint(
+                            key: ValueKey(hint),
+                            message: hint,
+                          )
+                        : const SizedBox.shrink(key: ValueKey('no-hint')),
+                  ),
+                  // Natural height where there is room, shrunk to fit where
+                  // there is not — the panel below always keeps a share.
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxHeight: constraints.maxHeight * 0.62,
+                    ),
+                    child: SkillWheel(
+                      families: widget.families,
+                      controller: _wheelController,
+                      activeCategoryIds: widget.activeCategoryIds,
+                      lockedCategoryIds: widget.treeLocks.keys.toSet(),
+                      initialSelected: isolated ? _sel : null,
+                      initialFocus: isolated ? _focus : 0,
+                      hideUnfocused: isolated,
+                      lockFamily: isolated,
+                      onChanged: (sel, focus) => setState(() {
+                        if (sel != null && sel != _sel) _reportTreeOpened(sel);
+                        _sel = sel;
+                        _focus = focus;
+                      }),
+                      // A node tapped on the focused tree is a step tapped.
+                      onNodeTap: _pickStep,
+                    ),
+                  ),
+                  Expanded(
+                    child: family == null
+                        // Edit and Done cross-fade the overview's panel: the
+                        // list of progressions in, the performance sheet
+                        // (below, in the stack) sliding away.
+                        ? AnimatedSwitcher(
+                            duration: const Duration(milliseconds: 260),
+                            child: _editing
+                                ? _ProgressionsPanel(
+                                    key: const ValueKey('progressions'),
+                                    families: widget.families,
+                                    activeCategoryIds: widget.activeCategoryIds,
+                                    treeLocks: widget.treeLocks,
+                                    bottomInset: bottomInset,
+                                    onOpenFamily: (index) =>
+                                        _wheelController.goTo(
+                                      index,
+                                      widget.families[index].activeFlatIndex,
+                                    ),
+                                  )
+                                : widget.performance == null
+                                    // Viewing with nothing else under the
+                                    // wheel: the same guidance the editing
+                                    // overview gives, in one line.
+                                    ? _ReadOnlyOverviewNote(
+                                        key: const ValueKey('note'),
+                                        hasEdit: widget.editable,
+                                      )
+                                    : const SizedBox.shrink(
+                                        key: ValueKey('sheet-room'),
+                                      ),
+                          )
+                        : DecoratedBox(
+                            decoration: const BoxDecoration(
+                              border: Border(
+                                top: BorderSide(color: AppColors.divider),
+                              ),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                // The lock note is pinned above the list — it
+                                // must stay in view while the steps scroll
+                                // under it.
+                                if (lock != null)
+                                  Padding(
+                                    padding: const EdgeInsets.fromLTRB(
+                                        22, 12, 22, 0),
+                                    child: _TreeLockBanner(lock: lock),
+                                  ),
+                                Expanded(
+                                  child: WheelExerciseCard(
+                                    family: family,
+                                    focus: _focus,
+                                    bottomInset: bottomInset,
+                                    stepStats: widget.stepStats,
+                                    editing: _editing,
+                                    onPickStep: _pickStep,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                  ),
+                ],
+              ),
+              // The system-style back swipe: a rightward drag starting at the
+              // screen's left edge pulls out of the focused tree. Taps pass
+              // through, so the back arrow underneath keeps working.
+              if (family != null)
+                Positioned(
+                  left: 0,
+                  top: 0,
+                  bottom: 0,
+                  width: 28,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.translucent,
+                    onHorizontalDragStart: (_) => _edgeDragDx = 0,
+                    onHorizontalDragUpdate: (d) => _edgeDragDx += d.delta.dx,
+                    onHorizontalDragEnd: (_) {
+                      if (_edgeDragDx > 50) _treeBack();
+                    },
+                  ),
+                ),
+              // MY PERFORMANCE rides in a sheet: resting just under the wheel,
+              // draggable up to snap over it at the top of the page, and back
+              // down to the resting view. Edit slides it off the bottom and
+              // Done brings it back; while it is away it takes no touches.
+              if (family == null && widget.performance != null)
+                IgnorePointer(
+                  ignoring: _editing,
+                  child: AnimatedSlide(
+                    offset: _editing ? const Offset(0, 1) : Offset.zero,
+                    duration: const Duration(milliseconds: 320),
+                    curve: Curves.easeOutCubic,
+                    child: DraggableScrollableSheet(
+                      initialChildSize: minFraction,
+                      minChildSize: minFraction,
+                      maxChildSize: 1.0,
+                      snap: true,
+                      builder: (context, scrollController) => DecoratedBox(
+                        decoration: const BoxDecoration(
+                          color: AppColors.bg,
+                          border: Border(
+                            top: BorderSide(color: AppColors.divider),
+                          ),
+                        ),
+                        child: PerformancePanel(
+                          overview: widget.performance!,
+                          controller: scrollController,
+                          bottomInset: bottomInset,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          );
+        },
+      ),
     );
   }
 }
