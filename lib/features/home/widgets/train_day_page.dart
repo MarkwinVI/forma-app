@@ -179,10 +179,9 @@ class TrainDayWorkout extends StatelessWidget {
   }
 }
 
-/// A day with nothing left to start, said the way the rest day says its
-/// own: a picture in the room there is, a small coloured label, and one
-/// centred line under it. The finished workout celebrates; a week that is
-/// merely complete wears the still check.
+/// The finished day, said the way the rest day says its own: the
+/// celebration in the room there is, a small green label, and one centred
+/// line under it.
 class TrainDayDone extends StatelessWidget {
   /// "WORKOUT FINISHED".
   final String label;
@@ -190,15 +189,10 @@ class TrainDayDone extends StatelessWidget {
   /// "Done for today".
   final String title;
 
-  /// Whether the picture is the celebration — rings, sparks, a check that
-  /// pops in — rather than the still badge.
-  final bool celebrate;
-
   const TrainDayDone({
     super.key,
     required this.label,
     required this.title,
-    this.celebrate = true,
   });
 
   @override
@@ -206,32 +200,7 @@ class TrainDayDone extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Expanded(
-          child: Center(
-            child: celebrate
-                ? const WorkoutDoneBurst()
-                : Container(
-                    width: 92,
-                    height: 92,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: AppColors.greenSoft,
-                      border: Border.all(
-                        color: AppColors.green.withValues(alpha: 0.5),
-                        width: 1.5,
-                      ),
-                    ),
-                    alignment: Alignment.center,
-                    child: const ExcludeSemantics(
-                      child: Icon(
-                        Icons.check_rounded,
-                        size: 44,
-                        color: AppColors.green,
-                      ),
-                    ),
-                  ),
-          ),
-        ),
+        const Expanded(child: Center(child: WorkoutDoneBurst())),
         const SizedBox(height: 18),
         Text(
           label,
@@ -266,8 +235,7 @@ class TrainDayButton extends StatelessWidget {
   final String label;
   final VoidCallback? onTap;
 
-  /// Outlined rather than filled: "View workout", or starting a day the
-  /// week no longer asks for.
+  /// Outlined rather than filled: "View workout".
   final bool quiet;
 
   const TrainDayButton({

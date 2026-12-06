@@ -109,24 +109,6 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('a complete week wears the still check', (tester) async {
-    await pump(
-      tester,
-      const TrainDayPage(
-        kicker: 'THIS WEEK',
-        body: TrainDayDone(
-          label: 'WEEK COMPLETE',
-          title: 'All 3 training days done',
-          celebrate: false,
-        ),
-      ),
-    );
-
-    expect(find.byType(WorkoutDoneBurst), findsNothing);
-    expect(find.byIcon(Icons.check_rounded), findsOneWidget);
-    expect(find.text('All 3 training days done'), findsOneWidget);
-  });
-
   testWidgets('a rest day fills the page and keeps Start today',
       (tester) async {
     var started = 0;

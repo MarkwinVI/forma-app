@@ -575,7 +575,6 @@ class _HomeViewState extends State<HomeView> with WidgetsBindingObserver {
   /// The day, on the page: the same states the card has, in the same
   /// order of precedence.
   Widget _dayPage(_TrainSnapshot snapshot) {
-    final quota = snapshot.quota;
     final trained = snapshot.trainedToday;
     final nextTitle = snapshot.metrics.today.sessionTitle;
 
@@ -590,27 +589,6 @@ class _HomeViewState extends State<HomeView> with WidgetsBindingObserver {
           label: 'View workout',
           quiet: true,
           onTap: () => _openPastWorkout(trained),
-        ),
-      );
-    }
-
-    if (quota.isComplete) {
-      return TrainDayPage(
-        kicker: 'THIS WEEK',
-        body: TrainDayDone(
-          label: 'WEEK COMPLETE',
-          title: quota.target == 1
-              ? 'Your training day is done'
-              : 'All ${quota.target} training days done',
-          celebrate: false,
-        ),
-        action: TrainDayButton(
-          label: 'Start $nextTitle',
-          quiet: true,
-          onTap: () {
-            AnalyticsService.capture('next_week_started_early');
-            _startWorkout(snapshot.recommendation);
-          },
         ),
       );
     }
@@ -674,7 +652,6 @@ class _HomeViewState extends State<HomeView> with WidgetsBindingObserver {
   /// start — what was done. Nothing here is ever missed; the week is the
   /// only thing being counted.
   Widget _weekCard(_TrainSnapshot snapshot) {
-    final quota = snapshot.quota;
     final trained = snapshot.trainedToday;
     final nextTitle = snapshot.metrics.today.sessionTitle;
 
@@ -691,31 +668,6 @@ class _HomeViewState extends State<HomeView> with WidgetsBindingObserver {
             label: 'View workout',
             quiet: true,
             onPrimary: () => _openPastWorkout(trained),
-          ),
-        ),
-      );
-    }
-
-    if (quota.isComplete) {
-      final all = quota.target == 1
-          ? 'Your training day is done.'
-          : 'All ${quota.target} training days done.';
-      return RestDayHeight(
-        child: ProgramDayCard(
-          fillBody: true,
-          body: WeekDoneBody(
-            fill: true,
-            title: 'Week complete',
-            line: '$all A new week starts Monday.',
-          ),
-          actions: ProgramCardActions(
-            // Not "early": a day past the count is still this week's.
-            label: 'Start $nextTitle',
-            quiet: true,
-            onPrimary: () {
-              AnalyticsService.capture('next_week_started_early');
-              _startWorkout(snapshot.recommendation);
-            },
           ),
         ),
       );
