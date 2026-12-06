@@ -28,48 +28,38 @@ void main() {
       WeekHeader(quota: quota(done: 1), onOpenSchedule: () => opened++),
     );
 
-    expect(find.text('YOUR PROGRAM'), findsOneWidget);
+    expect(find.text('THIS WEEK'), findsOneWidget);
     // The count is a sentence, and says what it counts.
     expect(
-      find.text('Trained 1 of 3 days this week', findRichText: true),
+      find.text('1 of 3 days trained', findRichText: true),
       findsOneWidget,
     );
     await tester.tap(find.text('Schedule'));
     expect(opened, 1);
   });
 
-  testWidgets('the schedule lists workouts, days off, and where the week ends',
-      (tester) async {
-    var openedNext = 0;
-    var openedLater = 0;
+  Future<void> openSchedule(
+    WidgetTester tester, {
+    ValueChanged<List<int>>? onReorder,
+    ValueChanged<int>? onOpen,
+  }) async {
     await pump(
       tester,
       Builder(
         builder: (context) => TextButton(
           onPressed: () => showScheduleSheet(
             context,
-            rows: [
-              WeekSessionRow(
-                label: 'TODAY',
-                name: 'Push Day',
-                state: WeekSessionState.next,
-                number: 3,
-                onTap: () => openedNext++,
-              ),
-              const WeekSessionRow(
+            days: const [
+              ScheduleSheetDay(label: 'TODAY', name: 'Push Day'),
+              ScheduleSheetDay(
                 label: 'TOMORROW',
                 name: 'Rest day',
-                state: WeekSessionState.rest,
+                isRest: true,
               ),
-              WeekSessionRow(
-                label: 'MONDAY',
-                name: 'Pull Day',
-                state: WeekSessionState.upcoming,
-                number: 1,
-                heading: 'NEXT WEEK',
-                onTap: () => openedLater++,
-              ),
+              ScheduleSheetDay(label: 'FRIDAY', name: 'Pull Day'),
             ],
+            onReorder: onReorder ?? (_) {},
+            onOpen: onOpen ?? (_) {},
           ),
           child: const Text('Open'),
         ),
@@ -77,24 +67,117 @@ void main() {
     );
     await tester.tap(find.text('Open'));
     await tester.pumpAndSettle();
+  }
+
+  testWidgets('the schedule opens to be read: workouts lead to a preview',
+      (tester) async {
+    await openSchedule(tester);
 
     expect(find.text('Schedule'), findsOneWidget);
     expect(find.text('The next 7 days'), findsOneWidget);
+    expect(find.text('Reorder'), findsOneWidget);
+    expect(find.text('TODAY'), findsOneWidget);
     expect(find.text('Rest day'), findsOneWidget);
-    // A day off wears the moon, not a workout number.
+    // A day off wears the moon; a workout ends in a chevron, not a handle.
     expect(find.byIcon(Icons.bedtime_rounded), findsOneWidget);
-    // The week's end is marked, and the count starts over after it.
-    expect(find.text('NEXT WEEK'), findsOneWidget);
-    expect(find.text('3'), findsOneWidget);
-    expect(find.text('1'), findsOneWidget);
-    // No footnote under the list.
-    expect(find.textContaining('A suggested rhythm'), findsNothing);
+    expect(find.byIcon(Icons.chevron_right_rounded), findsNWidgets(2));
+    expect(find.byIcon(Icons.drag_handle_rounded), findsNothing);
+    // No second section, no footnote.
+    expect(find.text('NEXT WEEK'), findsNothing);
+    expect(find.textContaining('apply'), findsNothing);
+  });
 
-    // A later workout is a way out of the sheet too, into its preview.
+  testWidgets('read, a tap on a workout opens it; a day off does not',
+      (tester) async {
+    int? opened;
+    await openSchedule(tester, onOpen: (position) => opened = position);
+
+    await tester.tap(find.text('Rest day'));
+    await tester.pumpAndSettle();
+    expect(opened, isNull);
+    expect(find.text('Schedule'), findsOneWidget);
+
     await tester.tap(find.text('Pull Day'));
     await tester.pumpAndSettle();
-    expect(openedLater, 1);
-    expect(openedNext, 0);
+    expect(opened, 2);
     expect(find.text('The next 7 days'), findsNothing);
+  });
+
+  testWidgets('read, a drag moves nothing', (tester) async {
+    List<int>? order;
+    await openSchedule(tester, onReorder: (value) => order = value);
+
+    await tester.timedDrag(
+      find.text('Push Day'),
+      const Offset(0, 58),
+      const Duration(milliseconds: 800),
+    );
+    await tester.pumpAndSettle();
+    expect(order, isNull);
+  });
+
+  testWidgets('Reorder gives every item a handle, and Done takes them back',
+      (tester) async {
+    await openSchedule(tester);
+
+    await tester.tap(find.text('Reorder'));
+    await tester.pump();
+    expect(find.text('Drag to reorder.'), findsOneWidget);
+    expect(find.text('Done'), findsOneWidget);
+    expect(find.text('Reorder'), findsNothing);
+    expect(find.byIcon(Icons.drag_handle_rounded), findsNWidgets(3));
+    expect(find.byIcon(Icons.chevron_right_rounded), findsNothing);
+
+    await tester.tap(find.text('Done'));
+    await tester.pump();
+    expect(find.text('The next 7 days'), findsOneWidget);
+    expect(find.byIcon(Icons.drag_handle_rounded), findsNothing);
+  });
+
+  testWidgets('reordering, a drag rearranges the list under the fixed days',
+      (tester) async {
+    List<int>? order;
+    int? opened;
+    await openSchedule(
+      tester,
+      onReorder: (value) => order = value,
+      onOpen: (position) => opened = position,
+    );
+    await tester.tap(find.text('Reorder'));
+    await tester.pump();
+
+    // A tap leads nowhere while the list is being rearranged.
+    await tester.tap(find.text('Pull Day'));
+    await tester.pumpAndSettle();
+    expect(opened, isNull);
+    expect(find.text('Schedule'), findsOneWidget);
+
+    // Today's workout, dragged down past tomorrow's day off.
+    await tester.timedDrag(
+      find.byIcon(Icons.drag_handle_rounded).first,
+      const Offset(0, 58),
+      const Duration(milliseconds: 800),
+    );
+    await tester.pumpAndSettle();
+
+    // The day off is today's now, and the workout tomorrow's.
+    expect(order, [1, 0, 2]);
+    final today = tester.getRect(find.text('TODAY'));
+    final tomorrow = tester.getRect(find.text('TOMORROW'));
+    expect(
+      tester.getCenter(find.text('Rest day')).dy,
+      moreOrLessEquals(today.center.dy, epsilon: 2),
+    );
+    expect(
+      tester.getCenter(find.text('Push Day')).dy,
+      moreOrLessEquals(tomorrow.center.dy, epsilon: 2),
+    );
+
+    // Back to reading, the new arrangement stays and opens by its day.
+    await tester.tap(find.text('Done'));
+    await tester.pump();
+    await tester.tap(find.text('Push Day'));
+    await tester.pumpAndSettle();
+    expect(opened, 1);
   });
 }

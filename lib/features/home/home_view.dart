@@ -27,6 +27,7 @@ import 'live_workout_view.dart';
 import 'quick_session_intro_view.dart';
 import 'quick_sessions.dart';
 import 'quick_sessions_view.dart';
+import 'schedule_reorder.dart';
 import 'session_overview_view.dart';
 import 'weekly_quota.dart';
 import 'widgets/program_day_card.dart';
@@ -58,6 +59,11 @@ class _HomeViewState extends State<HomeView> with WidgetsBindingObserver {
   final _exerciseLogService = ExerciseLogService();
   final _trainingProgramService = TrainingProgramService();
   final _trainingProgramStoreService = TrainingProgramStoreService();
+  final _scheduleReorderStore = ScheduleReorderStore();
+
+  /// The next days as the user rearranged them in the schedule, when they
+  /// have; read only while it still holds — see [ScheduleReorder.holds].
+  ScheduleReorder? _scheduleReorder;
   final _trainingScheduleService = TrainingScheduleService();
   final _skillTrackService = SkillTrackService();
   final _progressionEventService = ProgressionEventService();
@@ -149,6 +155,15 @@ class _HomeViewState extends State<HomeView> with WidgetsBindingObserver {
       ]);
       final pastWorkouts = results[2] as List<PastWorkout>;
 
+      // A rearranged schedule is the device's own; without it the tab
+      // simply reads the program's rhythm.
+      ScheduleReorder? scheduleReorder;
+      try {
+        scheduleReorder = await _scheduleReorderStore.load(userId);
+      } catch (error, stackTrace) {
+        debugPrint('Failed to load the schedule order: $error\n$stackTrace');
+      }
+
       // Which of today's exercises are freshly levelled up. Best effort: a
       // failed lookup just means no tags this time round.
       var rowTags = const <String, TodayRowTag>{};
@@ -191,6 +206,7 @@ class _HomeViewState extends State<HomeView> with WidgetsBindingObserver {
         };
         _logicSnapshot = logic;
         _pastWorkouts = pastWorkouts;
+        _scheduleReorder = scheduleReorder;
         _rowTags = rowTags;
         _skillTracks = skillTracks;
         _loading = false;
@@ -283,9 +299,34 @@ class _HomeViewState extends State<HomeView> with WidgetsBindingObserver {
       daysAfterToday: 20,
       now: now,
     );
+    final plan = _applyReorder(
+      rhythm: rhythm.days,
+      today: today,
+      signature: ScheduleReorder.signatureFor(
+        programType: programType,
+        frequencyPerWeek: snapshot.program.frequencyPerWeek,
+        dayMask: dayMask,
+      ),
+      completedSessions: completedSessions,
+      followOn: (anchorDate, anchorType, sessions) => _trainingScheduleService
+          .buildWindow(
+            programType: programType,
+            frequencyPerWeek: snapshot.program.frequencyPerWeek,
+            dayMask: dayMask,
+            currentStepIndex: snapshot.state.nextStepIndex,
+            currentSessionType: snapshot.state.nextSessionType,
+            lastPlannedWorkoutAt: anchorDate,
+            lastCompletedSessionType: anchorType,
+            completedSessions: sessions,
+            daysBeforeToday: 0,
+            daysAfterToday: 20,
+            now: now,
+          )
+          .days,
+    );
     final trainedToday = _workoutForDate(today, plannedOnly: true);
     final lineUp = [
-      for (final day in rhythm.days)
+      for (final day in plan)
         if (!day.isRestDay &&
             !day.isCompleted &&
             !(day.isToday && trainedToday != null))
@@ -338,14 +379,14 @@ class _HomeViewState extends State<HomeView> with WidgetsBindingObserver {
       recommendation: recommendation,
       quota: quota,
       trainedToday: trainedToday,
-      restToday: trainedToday == null && rhythm.today.isRestDay,
+      restToday: trainedToday == null && plan.first.isRestDay,
       nextInDays: lineUp.isEmpty
           ? null
           : TrainingScheduleService.daysBetween(today, lineUp.first.date),
-      nextStepIndex: next.stepIndex,
+      nextDate: lineUp.isEmpty ? null : lineUp.first.date,
       recommendationFor: recommendationFor,
       daysAhead: [
-        for (final day in rhythm.days)
+        for (final day in plan)
           if (!day.date.isAfter(lastDay) &&
               !day.isCompleted &&
               !(day.isToday && trainedToday != null))
@@ -738,7 +779,8 @@ class _HomeViewState extends State<HomeView> with WidgetsBindingObserver {
   void _openScheduledWorkout(_TrainSnapshot snapshot, PlannedScheduleDay day) {
     final today = TrainingScheduleService.dateOnly(snapshot.now);
     final when = _dayWord(day.date, today);
-    if (day.stepIndex == snapshot.nextStepIndex) {
+    if (snapshot.nextDate != null &&
+        day.date.isAtSameMomentAs(snapshot.nextDate!)) {
       _openWorkoutSheet(snapshot, when: when);
       return;
     }
@@ -772,52 +814,131 @@ class _HomeViewState extends State<HomeView> with WidgetsBindingObserver {
     return FormaDates.weekdayLong(context, date).toUpperCase();
   }
 
-  /// "Schedule": the next seven days as the program's rhythm lays them
-  /// out, days off included, with a heading where this week ends. Every
-  /// workout opens its preview.
-  void _openScheduleSheet(_TrainSnapshot snapshot) {
-    AnalyticsService.capture('schedule_sheet_opened');
-    final quota = snapshot.quota;
-    final today = TrainingScheduleService.dateOnly(snapshot.now);
-    final sunday = TrainingScheduleService.addDays(quota.weekStart, 6);
-    // Workouts are numbered within their week: this one carries on from
-    // what is done, the next starts over.
-    var number = quota.done;
-    var inNextWeek = false;
-    var nextShown = false;
-
-    final rows = <WeekSessionRow>[];
-    for (final day in snapshot.daysAhead) {
-      String? heading;
-      if (!inNextWeek && day.date.isAfter(sunday)) {
-        inNextWeek = true;
-        number = 0;
-        // With today a Monday the whole list is one week: no heading.
-        if (rows.isNotEmpty) heading = 'NEXT WEEK';
-      }
-      final word = _dayWord(day.date, today);
-      if (day.isRestDay) {
-        rows.add(WeekSessionRow(
-          label: word,
-          name: 'Rest day',
-          state: WeekSessionState.rest,
-          heading: heading,
-        ));
-        continue;
-      }
-      final isNext = !nextShown;
-      nextShown = true;
-      rows.add(WeekSessionRow(
-        label: word,
-        name: _sessionTitle(day.sessionType),
-        state: isNext ? WeekSessionState.next : WeekSessionState.upcoming,
-        number: ++number,
-        heading: heading,
-        onTap: () => _openScheduledWorkout(snapshot, day),
-      ));
+  /// The rhythm from today with the user's rearrangement laid over it.
+  ///
+  /// Within the days the rearrangement covers, each day holds what the
+  /// user put there. The days after follow on from it: the program's
+  /// spacing and order resume from the last workout the rearrangement
+  /// plans, as if it had been trained. With no rearrangement, or one that
+  /// no longer holds, this is the rhythm unchanged.
+  List<PlannedScheduleDay> _applyReorder({
+    required List<PlannedScheduleDay> rhythm,
+    required DateTime today,
+    required String signature,
+    required Map<DateTime, TrainingSessionType> completedSessions,
+    required List<PlannedScheduleDay> Function(
+      DateTime anchorDate,
+      TrainingSessionType anchorType,
+      Map<DateTime, TrainingSessionType> sessions,
+    ) followOn,
+  }) {
+    final reorder = _scheduleReorder;
+    if (reorder == null ||
+        !reorder.holds(
+          signature: signature,
+          trainedDays: completedSessions.keys.toSet(),
+          today: today,
+        )) {
+      return rhythm;
     }
 
-    showScheduleSheet(context, rows: rows);
+    final last = reorder.lastWorkout;
+    final after = last == null
+        ? const <PlannedScheduleDay>[]
+        : followOn(last.$1, last.$2, {
+            ...completedSessions,
+            ...reorder.workouts,
+          });
+    final afterByDate = {for (final day in after) day.date: day};
+
+    return [
+      for (final day in rhythm)
+        if (day.isCompleted)
+          day
+        else if (reorder.on(day.date) case final type?)
+          PlannedScheduleDay(
+            date: day.date,
+            sessionType: type,
+            stepIndex: day.stepIndex,
+            isToday: day.isToday,
+          )
+        else
+          // Past the rearrangement: what follows on from it, shown as a
+          // day still to come.
+          switch (afterByDate[day.date]) {
+            final follow? => PlannedScheduleDay(
+                date: follow.date,
+                sessionType: follow.sessionType,
+                stepIndex: follow.stepIndex,
+                isToday: day.isToday,
+              ),
+            null => day,
+          },
+    ];
+  }
+
+  /// "Schedule": the next seven days — workouts and the days off between
+  /// them — as a list that can be rearranged. A reorder is kept as soon as
+  /// it lands, and every workout opens its preview.
+  void _openScheduleSheet(_TrainSnapshot snapshot) {
+    AnalyticsService.capture('schedule_sheet_opened');
+    final today = TrainingScheduleService.dateOnly(snapshot.now);
+    final opened = snapshot.daysAhead;
+    // The arrangement as it stands, kept up with each drag so a tap after
+    // one opens the workout that is on that day now.
+    var arranged = [for (final day in opened) day.sessionType];
+
+    showScheduleSheet(
+      context,
+      days: [
+        for (final day in opened)
+          ScheduleSheetDay(
+            label: _dayWord(day.date, today),
+            name: day.isRestDay ? 'Rest day' : _sessionTitle(day.sessionType),
+            isRest: day.isRestDay,
+          ),
+      ],
+      onReorder: (order) {
+        arranged = [for (final index in order) opened[index].sessionType];
+        _saveScheduleReorder(opened.first.date, arranged);
+      },
+      onOpen: (position) {
+        // Read again: a reorder has rebuilt the day this row is.
+        final current = _buildSnapshot() ?? snapshot;
+        final date = opened[position].date;
+        for (final day in current.daysAhead) {
+          if (day.date.isAtSameMomentAs(date) && !day.isRestDay) {
+            _openScheduledWorkout(current, day);
+            return;
+          }
+        }
+      },
+    );
+  }
+
+  /// Keeps the rearranged days and re-reads the tab against them.
+  void _saveScheduleReorder(DateTime from, List<TrainingSessionType> days) {
+    final logic = _logicSnapshot;
+    final userId = AuthService().currentUser?.id;
+    if (logic == null) return;
+
+    final reorder = ScheduleReorder(
+      from: from,
+      days: days,
+      signature: ScheduleReorder.signatureFor(
+        programType: logic.program.programType,
+        frequencyPerWeek: logic.program.frequencyPerWeek,
+        dayMask: TrainingScheduleService.dayMaskFrom(
+          logic.program.variationRules,
+        ),
+      ),
+    );
+    AnalyticsService.capture('schedule_reordered');
+    setState(() => _scheduleReorder = reorder);
+    if (userId == null) return;
+    _scheduleReorderStore.save(userId, reorder).catchError((Object error) {
+      debugPrint('Failed to keep the schedule order: $error');
+    });
   }
 
   void _openSheetExercise(ProgramSheetRow row) {
@@ -914,9 +1035,9 @@ class _TrainSnapshot {
   /// today's.
   final int? nextInDays;
 
-  /// The step of the program the next workout is — what tells it apart,
-  /// in the schedule, from the ones after it.
-  final int nextStepIndex;
+  /// The day the next workout sits on in the schedule — what tells it
+  /// apart from the ones after it. Null with nothing in line.
+  final DateTime? nextDate;
 
   /// The workout a day of the schedule holds, built to be trained today.
   final DailyTrainingRecommendation Function(PlannedScheduleDay day)
@@ -936,7 +1057,7 @@ class _TrainSnapshot {
     required this.trainedToday,
     required this.restToday,
     required this.nextInDays,
-    required this.nextStepIndex,
+    required this.nextDate,
     required this.recommendationFor,
     required this.daysAhead,
     required this.now,
