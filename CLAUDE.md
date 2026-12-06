@@ -42,49 +42,57 @@ touches three places, and only the first is the source of truth:
 
 Commit the bump as `Version X.Y.Z+N: <what it ships>`.
 
-## Archiving after a simulator build
+## Building the release for an archive
 
-Not re-verified since the move to Flutter 3.50 (2026-12-05). That version
-no longer writes `build/native_assets/ios/`: a release build puts the
-framework in `build/ios/Release-iphoneos/native_assets/`, a folder named
-for the SDK, so the simulator mix-up below may be gone. Until an archive
-made after a simulator build has been uploaded and accepted, keep running
-the recipe, and check the new path:
+Flutter builds a native framework for some Dart packages (today just
+`objective_c`, pulled in by `path_provider_foundation`) and the app must
+ship the device build of it. Since Flutter 3.50 the framework is kept per
+build type, in `build/ios/<Configuration>-<sdk>/native_assets/`
+(`Release-iphoneos`, `Debug-iphoneos`, and so on), and Xcode embeds the
+one beside the product it is building: `xcode_backend.dart` copies from
+`$BUILT_PRODUCTS_DIR/native_assets/`. A simulator build therefore writes
+to its own folder and cannot replace the device framework.
+
+Before archiving, run
+
+```bash
+rm -rf .dart_tool/flutter_build && flutter build ios --release --no-codesign
+```
+
+then check that both the cached framework and the one inside the app are
+device builds:
 
 ```bash
 otool -l build/ios/Release-iphoneos/native_assets/objective_c.framework/objective_c | grep platform
 ```
 
-What follows describes Flutter 3.38.
-
-Flutter keeps the native-asset frameworks it builds for Dart packages
-(today just `objective_c`, pulled in by `path_provider_foundation`) in
-`build/native_assets/ios/`, and that cache is not keyed by SDK. After any
-`flutter build ios --simulator` or `flutter run` on a simulator, the
-cached framework is a simulator binary, and an Xcode archive embeds it as
-is: App Store Connect then rejects the upload with "Invalid executable …
-references an unsupported platform in the x86_64 slice" for
-`Runner.app/Frameworks/objective_c.framework`. The opposite failure is
-quieter: clearing only that folder leaves Flutter's install-code-assets
-step stamped up to date in `.dart_tool/flutter_build/`, so the next build
-does not write the framework back, the folder stays empty, and an archive
-embeds no `objective_c` at all — which fails at runtime, not at upload.
-Before archiving, run
-
 ```bash
-rm -rf build/native_assets .dart_tool/flutter_build && flutter build ios --release --no-codesign
+otool -l build/ios/iphoneos/Runner.app/Frameworks/objective_c.framework/objective_c | grep platform
 ```
 
-which rebuilds the framework for device (platform iOS, arm64 only) and
-puts it back in the folder the archive copies from. Then check
+Each must print `platform 2` only (iOS; arm64 is the one architecture).
+Never start an Xcode archive while a Flutter build is running: both write
+the same `build/` folder, and the archive fails.
 
-```bash
-otool -l build/native_assets/ios/objective_c.framework/objective_c | grep platform
-```
+Checked on Flutter 3.50.2 on 2026-12-06, for 1.1.5+18: both commands
+print `platform 2`, and the built app reads version 1.1.5 build 18. Not
+yet checked: that an archive made straight after a simulator build is
+accepted by App Store Connect. Until one has been, keep running the
+recipe before every archive.
 
-prints `platform 2` only, and never start an Xcode archive while a
-Flutter build is running: both write the same `build/` folder, and the
-archive fails.
+### What this guarded against (Flutter 3.38)
+
+The framework used to live in one folder, `build/native_assets/ios/`, for
+every SDK. After a simulator build it was a simulator binary, an Xcode
+archive embedded it as is, and App Store Connect rejected the upload with
+"Invalid executable … references an unsupported platform in the x86_64
+slice" for `Runner.app/Frameworks/objective_c.framework`. Clearing only
+that folder made things worse: Flutter's install step stayed stamped up
+to date in `.dart_tool/flutter_build/`, nothing was written back, and the
+archive shipped with no `objective_c` at all, which fails at runtime
+rather than at upload. If either symptom returns, that folder layout is
+the first thing to look at. `build/native_assets/` no longer exists, so
+the old `rm -rf build/native_assets` and the old `otool` path do nothing.
 
 ## Error reporting
 
