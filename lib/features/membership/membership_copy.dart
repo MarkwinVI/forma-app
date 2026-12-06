@@ -1,4 +1,19 @@
+import 'package:flutter/foundation.dart';
+
 import '../../data/models/membership_model.dart';
+
+/// The store this device buys from, in the words the copy uses: the Play
+/// Store and a Google account on Android, the App Store and an Apple ID
+/// everywhere else.
+class MembershipStoreCopy {
+  MembershipStoreCopy._();
+
+  static bool get _play => defaultTargetPlatform == TargetPlatform.android;
+
+  static String get store => _play ? 'Play Store' : 'App Store';
+
+  static String get account => _play ? 'Google account' : 'Apple ID';
+}
 
 /// What the lock says, by how the user got here. One vocabulary for the
 /// lock docks on every tab and the Profile's subscription row, so the app

@@ -160,11 +160,15 @@ class _PaywallSheetState extends State<PaywallSheet> {
         return;
       }
       setState(
-        () => _message = 'No active subscription found for this Apple ID.',
+        () => _message = 'No active subscription found for this '
+            '${MembershipStoreCopy.account}.',
       );
     } catch (_) {
       if (!mounted) return;
-      setState(() => _message = "Couldn't reach the App Store. Try again.");
+      setState(
+        () => _message =
+            "Couldn't reach the ${MembershipStoreCopy.store}. Try again.",
+      );
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -314,7 +318,7 @@ class _PaywallSheetState extends State<PaywallSheet> {
               children: [
                 PillButton(
                   label: _busy
-                      ? 'Contacting the App Store…'
+                      ? 'Contacting the ${MembershipStoreCopy.store}…'
                       : trial
                           ? 'Start free trial'
                           : selected == null
@@ -377,7 +381,7 @@ class _TrialTimeline extends StatelessWidget {
           title: trialDays > 0
               ? 'Day $trialDays — billing starts'
               : 'When the trial ends — billing starts',
-          sub: 'Cancel any time before in the App Store.',
+          sub: 'Cancel any time before in the ${MembershipStoreCopy.store}.',
           last: true,
         ),
       ],
@@ -605,10 +609,11 @@ class _PlansFailed extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 18),
       child: Column(
         children: [
-          const Text(
-            "Couldn't load the plans from the App Store.",
+          Text(
+            "Couldn't load the plans from the ${MembershipStoreCopy.store}.",
             textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 14, color: AppColors.textSecondary),
+            style:
+                const TextStyle(fontSize: 14, color: AppColors.textSecondary),
           ),
           if (detail != null) ...[
             const SizedBox(height: 8),

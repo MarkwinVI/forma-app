@@ -15,7 +15,7 @@ import 'paywall_sheet.dart';
 /// Locked: the way in (the trial, or a plan) and Restore for someone
 /// already subscribed on another device. A member: the plan, when it
 /// renews or ends, and where to manage it — changes and cancellation
-/// happen in the App Store. Sign out follows, so no row here is the last.
+/// happen in the store. Sign out follows, so no row here is the last.
 class SubscriptionRows extends StatefulWidget {
   final MembershipService service;
 
@@ -53,9 +53,10 @@ class _SubscriptionRowsState extends State<SubscriptionRows> {
       final membership = await widget.service.restore();
       message = membership.entitled
           ? 'Your membership is back.'
-          : 'No active subscription found for this Apple ID.';
+          : 'No active subscription found for this '
+              '${MembershipStoreCopy.account}.';
     } catch (_) {
-      message = "Couldn't reach the App Store. Try again.";
+      message = "Couldn't reach the ${MembershipStoreCopy.store}. Try again.";
     }
     if (!mounted) return;
     setState(() => _restoring = false);
@@ -63,14 +64,21 @@ class _SubscriptionRowsState extends State<SubscriptionRows> {
         .showSnackBar(SnackBar(content: Text(message)));
   }
 
-  Future<void> _manage() async {
+  Future<void> _manage(Membership membership) async {
+    final productId = membership.productId;
     final opened = await launchUrl(
-      AppLinks.manageSubscriptions,
+      AppLinks.manageSubscriptions(
+        subscriptionId: productId == null
+            ? null
+            : MembershipProducts.subscriptionId(productId),
+      ),
       mode: LaunchMode.externalApplication,
     );
     if (opened || !mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text("Couldn't open the App Store.")),
+      SnackBar(
+        content: Text("Couldn't open the ${MembershipStoreCopy.store}."),
+      ),
     );
   }
 
@@ -168,8 +176,8 @@ class _SubscriptionRowsState extends State<SubscriptionRows> {
       if (manageable)
         TypeContentRow(
           name: 'Manage subscription',
-          sub: 'Change or cancel in the App Store',
-          onTap: _manage,
+          sub: 'Change or cancel in the ${MembershipStoreCopy.store}',
+          onTap: () => _manage(membership),
         ),
     ];
   }
