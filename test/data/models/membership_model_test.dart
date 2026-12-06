@@ -145,6 +145,24 @@ void main() {
     expect(m.productId, MembershipProducts.monthly);
   });
 
+  test('a Play product id is read by its subscription, not its base plan', () {
+    const playYearly = '${MembershipProducts.yearly}:yearly';
+    const playMonthly = '${MembershipProducts.monthly}:monthly';
+    expect(MembershipProducts.subscriptionId(playYearly),
+        MembershipProducts.yearly);
+    expect(MembershipProducts.subscriptionId(MembershipProducts.monthly),
+        MembershipProducts.monthly);
+    expect(MembershipProducts.isKnown(playYearly), isTrue);
+    expect(MembershipProducts.isKnown(playMonthly), isTrue);
+    expect(MembershipProducts.isKnown('something_else:yearly'), isFalse);
+    expect(MembershipProducts.isYearly(playYearly), isTrue);
+    expect(MembershipProducts.isYearly(playMonthly), isFalse);
+    expect(MembershipProducts.same(playYearly, MembershipProducts.yearly),
+        isTrue);
+    expect(MembershipProducts.same(playYearly, playMonthly), isFalse);
+    expect(MembershipProducts.same(playYearly, null), isFalse);
+  });
+
   test('round-trips through json for the on-device cache', () {
     final original = Membership(
       state: MembershipState.trialing,

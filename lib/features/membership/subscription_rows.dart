@@ -120,7 +120,8 @@ class _SubscriptionRowsState extends State<SubscriptionRows> {
     final end = membership.expiresAt;
     final endLabel = end == null ? null : FormaDates.monthDay(context, end);
     final plan = _plans
-        ?.where((plan) => plan.productId == membership.productId)
+        ?.where((plan) =>
+            MembershipProducts.same(plan.productId, membership.productId))
         .firstOrNull;
     final price =
         plan == null ? null : '${plan.priceString} / ${plan.periodLabel}';

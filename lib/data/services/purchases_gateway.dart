@@ -123,8 +123,17 @@ class RevenueCatGateway implements PurchasesGateway {
 
   /// Whether Apple would still grant the trial: eligible on any plan counts,
   /// ineligible only when every plan says so, otherwise unknown.
+  ///
+  /// Google Play has no such question to ask. It only hands back the
+  /// offers this Google account may still take, so there a plan that
+  /// arrives carrying a free trial is the answer.
   Future<bool?> _fetchTrialEligibility() async {
     try {
+      if (AppConfig.sellsOnPlay) {
+        final products = await Purchases.getProducts(MembershipProducts.all);
+        if (products.isEmpty) return null;
+        return products.any((product) => _trialDays(product) > 0);
+      }
       final map = await Purchases.checkTrialOrIntroductoryPriceEligibility(
         MembershipProducts.all,
       );
@@ -158,11 +167,17 @@ class RevenueCatGateway implements PurchasesGateway {
       throw StateError(
         'The store returned none of ${MembershipProducts.all.join(', ')}. '
         'Check the products exist for this app in RevenueCat (the Test '
-        'Store app in debug builds) and in App Store Connect.',
+        'Store app in debug builds) and in App Store Connect or Play '
+        'Console.',
       );
     }
     final plans = <MembershipPlan>[];
+    final seen = <String>{};
     for (final product in products) {
+      // Play answers once per base plan; a plan is listed once.
+      if (!seen.add(MembershipProducts.subscriptionId(product.identifier))) {
+        continue;
+      }
       _productsById[product.identifier] = product;
       plans.add(_toPlan(product));
     }
@@ -188,8 +203,12 @@ class RevenueCatGateway implements PurchasesGateway {
 
   @override
   Future<StoreAccount> purchase(String productId) async {
+    // Play is asked by subscription id, whatever base plan the id names.
     final product = _productsById[productId] ??
-        (await Purchases.getProducts([productId])).firstOrNull;
+        (await Purchases.getProducts(
+          [MembershipProducts.subscriptionId(productId)],
+        ))
+            .firstOrNull;
     if (product == null) {
       throw StateError('Product $productId is not available in the store.');
     }

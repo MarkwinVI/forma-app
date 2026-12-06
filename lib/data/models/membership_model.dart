@@ -63,14 +63,31 @@ class MembershipProducts {
       ? const [testStoreYearly, testStoreMonthly]
       : const [yearly, monthly];
 
-  static bool isYearly(String productId) =>
-      productId == yearly || productId == testStoreYearly;
+  /// The subscription's own id. Google Play names a product by its
+  /// subscription and base plan together ("forma_pro_annual:yearly") in
+  /// some answers and by the subscription alone in others; everything
+  /// here compares the part before the colon.
+  static String subscriptionId(String productId) {
+    final colon = productId.indexOf(':');
+    return colon < 0 ? productId : productId.substring(0, colon);
+  }
 
-  static bool isKnown(String productId) =>
-      productId == yearly ||
-      productId == monthly ||
-      productId == testStoreYearly ||
-      productId == testStoreMonthly;
+  /// Whether two product ids name the same subscription.
+  static bool same(String? a, String? b) =>
+      a != null && b != null && subscriptionId(a) == subscriptionId(b);
+
+  static bool isYearly(String productId) {
+    final id = subscriptionId(productId);
+    return id == yearly || id == testStoreYearly;
+  }
+
+  static bool isKnown(String productId) {
+    final id = subscriptionId(productId);
+    return id == yearly ||
+        id == monthly ||
+        id == testStoreYearly ||
+        id == testStoreMonthly;
+  }
 }
 
 class Membership {

@@ -25,6 +25,11 @@ class AppConfig {
   static const String revenueCatAppStoreApiKey =
       'appl_YTOjGLODthvJuPDdkxSqXLNqBpD';
 
+  /// The same, for the Play Store app in the RevenueCat project. A key only
+  /// reaches its own store's products, so Android cannot borrow the iOS one.
+  static const String revenueCatPlayStoreApiKey =
+      'goog_GvVuecvmIZVuwxuNfcXgRxvHYOj';
+
   /// RevenueCat's Test Store key: debug builds buy from a simulated store,
   /// so the whole trial flow runs on a simulator with no sandbox account.
   static const String revenueCatTestStoreApiKey =
@@ -37,7 +42,15 @@ class AppConfig {
       'https://7a23ad3f4cb431b1fa23bf5a8f50423d@o4512392654946304.ingest.de.sentry.io/4512392695578704';
 
   /// The key the build talks to RevenueCat with — the Test Store in debug
-  /// builds, the App Store everywhere else.
-  static String get revenueCatApiKey =>
-      kDebugMode ? revenueCatTestStoreApiKey : revenueCatAppStoreApiKey;
+  /// builds, otherwise the store the platform buys from.
+  static String get revenueCatApiKey => kDebugMode
+      ? revenueCatTestStoreApiKey
+      : sellsOnPlay
+          ? revenueCatPlayStoreApiKey
+          : revenueCatAppStoreApiKey;
+
+  /// Whether this build sells through Google Play rather than the App
+  /// Store or the Test Store.
+  static bool get sellsOnPlay =>
+      !kDebugMode && defaultTargetPlatform == TargetPlatform.android;
 }
