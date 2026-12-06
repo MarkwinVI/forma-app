@@ -140,7 +140,11 @@ class _ProgramOverviewViewState extends State<ProgramOverviewView> {
     Map<String, dynamic>? sessionItemsConfig,
     int? frequencyPerWeek,
     Map<String, dynamic>? setupAnswers,
-    required String toast,
+
+    /// Said under the page once the save lands. Only for a save that did
+    /// something the page does not already show — the row that changed is
+    /// its own confirmation, and a toast for it is noise.
+    String? toast,
   }) async {
     final updated = await widget.onSave(
       programType: programType ?? _logic.program.programType,
@@ -152,6 +156,7 @@ class _ProgramOverviewViewState extends State<ProgramOverviewView> {
     );
     if (!mounted) return;
     setState(() => _logic = updated);
+    if (toast == null) return;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text(toast)));
@@ -170,10 +175,7 @@ class _ProgramOverviewViewState extends State<ProgramOverviewView> {
           sessionItemsConfig: _sessionItemsConfig,
           equipment: _equipment,
           skillTracks: _skillTracks,
-          onSave: (config) => _saveLogic(
-            sessionItemsConfig: config,
-            toast: '${programWorkoutTypeName(sessionType)} updated',
-          ),
+          onSave: (config) => _saveLogic(sessionItemsConfig: config),
         ),
       ),
     );
@@ -202,7 +204,6 @@ class _ProgramOverviewViewState extends State<ProgramOverviewView> {
     await _saveLogic(
       frequencyPerWeek: days,
       setupAnswers: {...setup, 'days_per_week': days},
-      toast: 'Frequency updated',
     );
     AnalyticsService.capture('program_schedule_changed', properties: {
       'days_per_week': days,
@@ -230,7 +231,6 @@ class _ProgramOverviewViewState extends State<ProgramOverviewView> {
       programType: picked,
       sessionItemsConfig: const {},
       setupAnswers: {..._setupAnswers, 'split': picked.dbValue},
-      toast: 'Split changed — sessions rebuilt',
     );
     AnalyticsService.capture('program_split_changed', properties: {
       'split': picked.dbValue,
@@ -264,8 +264,10 @@ class _ProgramOverviewViewState extends State<ProgramOverviewView> {
         ..._setupAnswers,
         ...picked.toSetupAnswers(),
       },
+      // Trees re-planned is news the Equipment row cannot show; a plain
+      // change of equipment is not.
       toast: replan == null || replan.branches.isEmpty
-          ? 'Equipment updated'
+          ? null
           : 'Equipment updated — ${replan.branches.length} '
               'tree${replan.branches.length == 1 ? '' : 's'} re-planned',
     );
