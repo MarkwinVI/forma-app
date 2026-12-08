@@ -1,15 +1,17 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/polished.dart';
 import '../../../core/widgets/type_led.dart';
 import '../weekly_quota.dart';
 
-/// The top of the Train tab: which week this is, the count in a sentence,
+/// The top of the Train tab, on one line: the week's count in a sentence,
 /// and the way into the schedule.
 ///
-/// The count is of days trained on the program and says so — a second
-/// workout on the same day, or a quick session, does not move it.
+/// The sentence says workouts, but the count is still of days trained on
+/// the program — a second workout on the same day, or a quick session,
+/// does not move it.
 class WeekHeader extends StatelessWidget {
   final WeeklyQuota quota;
   final VoidCallback onOpenSchedule;
@@ -22,76 +24,61 @@ class WeekHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    final noun = quota.target == 1 ? 'workout' : 'workouts';
+    return Row(
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                'THIS WEEK',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: monoStyle(
-                  size: 11,
-                  letterSpacing: 1.65,
-                  color: AppColors.textMuted,
-                ),
+        Expanded(
+          child: Semantics(
+            label: '${quota.done} of ${quota.target} $noun this week',
+            excludeSemantics: true,
+            child: Text.rich(
+              TextSpan(
+                children: [
+                  TextSpan(
+                    text: '${quota.done}',
+                    style: const TextStyle(color: AppColors.green),
+                  ),
+                  TextSpan(text: ' of ${quota.target} $noun this week'),
+                ],
+              ),
+              style: const TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+                color: AppColors.textSecondary,
+                height: 1.25,
               ),
             ),
-            Pressable(
-              onTap: onOpenSchedule,
-              semanticLabel: 'Open the schedule',
-              child: Container(
-                constraints: const BoxConstraints(minHeight: 44),
-                padding: const EdgeInsets.only(left: 8),
-                alignment: Alignment.center,
-                child: const Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      'Schedule',
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.accentPrimary,
-                      ),
-                    ),
-                    Icon(
-                      Icons.chevron_right_rounded,
-                      size: 18,
-                      color: AppColors.accentPrimary,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
+          ),
         ),
-        Semantics(
-          label: '${quota.done} of ${quota.target} '
-              '${quota.target == 1 ? 'day' : 'days'} trained this week',
-          excludeSemantics: true,
-          child: Text.rich(
-            TextSpan(
-              children: [
-                TextSpan(
-                  text: '${quota.done}',
-                  style: const TextStyle(color: AppColors.green),
+        Pressable(
+          onTap: onOpenSchedule,
+          semanticLabel: 'Edit the schedule',
+          child: Container(
+            // A 44pt touch target around the pill, which is drawn like
+            // the skill trees' Edit.
+            constraints: const BoxConstraints(minHeight: 44),
+            padding: const EdgeInsets.only(left: 8),
+            alignment: Alignment.center,
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 34),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.08),
+                borderRadius: BorderRadius.circular(99),
+                border: Border.all(
+                  color: Colors.white.withValues(alpha: 0.06),
                 ),
-                TextSpan(
-                  text: ' of ${quota.target} '
-                      '${quota.target == 1 ? 'day' : 'days'} trained',
+              ),
+              child: const Text(
+                'Edit schedule',
+                maxLines: 1,
+                style: TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.15,
+                  color: AppColors.textPrimary,
                 ),
-              ],
-            ),
-            style: const TextStyle(
-              fontSize: 22,
-              fontWeight: FontWeight.w800,
-              color: AppColors.textPrimary,
-              letterSpacing: -0.5,
-              height: 1.15,
+              ),
             ),
           ),
         ),
@@ -360,6 +347,8 @@ class _ScheduleSheetState extends State<_ScheduleSheet> {
                       padding: EdgeInsets.zero,
                       itemCount: _order.length,
                       onReorder: _reorder,
+                      // A tap in the hand the moment an item lifts.
+                      onReorderStart: (_) => HapticFeedback.mediumImpact(),
                       proxyDecorator: (child, index, animation) => Material(
                         color: Colors.transparent,
                         child: DecoratedBox(
@@ -406,8 +395,8 @@ class _ScheduleSheetState extends State<_ScheduleSheet> {
 
 /// One item of the list: a workout as a raised block, a day off as quiet
 /// words. Read, a workout ends in a chevron and opens its preview; being
-/// rearranged, every item ends in the handle it is dragged by, and a long
-/// press anywhere on it drags too.
+/// rearranged, the whole item drags at once from wherever it is touched,
+/// and the handle it ends in is only the sign of that.
 class _ScheduleItem extends StatelessWidget {
   final ScheduleSheetDay day;
   final int position;
@@ -465,20 +454,17 @@ class _ScheduleItem extends StatelessWidget {
             ),
           ),
           if (reordering)
-            ReorderableDragStartListener(
-              index: position,
-              child: Semantics(
-                label: 'Drag ${day.name} to another day',
-                child: SizedBox(
-                  width: 44,
-                  height: 44,
-                  child: Icon(
-                    Icons.drag_handle_rounded,
-                    size: 20,
-                    color: day.isRest
-                        ? const Color(0xFF66676E)
-                        : AppColors.textMuted,
-                  ),
+            Semantics(
+              label: 'Drag ${day.name} to another day',
+              child: SizedBox(
+                width: 44,
+                height: 44,
+                child: Icon(
+                  Icons.drag_handle_rounded,
+                  size: 20,
+                  color: day.isRest
+                      ? const Color(0xFF66676E)
+                      : AppColors.textMuted,
                 ),
               ),
             )
@@ -512,7 +498,7 @@ class _ScheduleItem extends StatelessWidget {
             ),
     );
     if (!reordering) return row;
-    return ReorderableDelayedDragStartListener(index: position, child: row);
+    return ReorderableDragStartListener(index: position, child: row);
   }
 }
 

@@ -207,10 +207,13 @@ void main() {
     expect(finished, 1);
   });
 
-  testWidgets('4–6 training days build a push/pull split', (tester) async {
+  testWidgets('4–5 training days build a push/pull split', (tester) async {
     ProgramSetupResult? result;
     await pumpQuestions(tester, onComplete: (value) async => result = value);
 
+    // One to five days; six and seven are Program tab choices.
+    expect(find.text('1'), findsOneWidget);
+    expect(find.text('6'), findsNothing);
     await tester.tap(find.text('5'));
     await tester.pump();
     await tester.tap(find.text('Continue'));

@@ -47,12 +47,10 @@ void main() {
     );
 
     expect(find.text('July 2026'), findsOneWidget);
-    expect(find.text('WEEKLY STREAK'), findsOneWidget);
-    // A session every other day is a session every week.
-    expect(find.text('4 weeks'), findsOneWidget);
-    // The label names the number; nothing explains it underneath.
-    expect(find.textContaining('Train once'), findsNothing);
-    // The panel is the streak and the month, with no totals under them.
+    expect(find.text('HISTORY'), findsOneWidget);
+    // The streak moved to Insights; the panel is the month and nothing else.
+    expect(find.text('WEEKLY STREAK'), findsNothing);
+    expect(find.textContaining('weeks'), findsNothing);
     expect(find.text('TOTAL TIME'), findsNothing);
   });
 

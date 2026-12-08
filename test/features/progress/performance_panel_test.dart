@@ -5,7 +5,9 @@ import 'package:forma_app/features/progress/widgets/skill_wheel_panels.dart';
 
 Widget _host(PerformanceOverview overview) => MaterialApp(
       home: Scaffold(
-        body: PerformancePanel(overview: overview, bottomInset: 0),
+        body: SingleChildScrollView(
+          child: PerformanceTrends(overview: overview),
+        ),
       ),
     );
 
@@ -22,7 +24,7 @@ void main() {
         key: ValueKey(name),
         navigatorObservers: [_PushRecorder(pushed)],
         home: const Scaffold(
-          body: PerformancePanel(
+          body: PerformanceTrends(
             overview: PerformanceOverview(
               rows: [
                 PerformanceRowData(
@@ -42,7 +44,6 @@ void main() {
                 ),
               ],
             ),
-            bottomInset: 0,
           ),
         ),
       ));
@@ -101,8 +102,9 @@ void main() {
       ],
     )));
 
-    expect(find.text('MY PERFORMANCE'), findsOneWidget);
-    expect(find.text('LAST SESSION VS PREVIOUS SESSION'), findsOneWidget);
+    // The values stand on their own: the sheet's caption already says they
+    // are the last session against the one before.
+    expect(find.text('Last session:'), findsNothing);
 
     expect(find.text('IMPROVING'), findsOneWidget);
     expect(find.text('Assisted Pull-up'), findsOneWidget);
@@ -141,18 +143,15 @@ void main() {
     )));
 
     expect(find.text('IMPROVING'), findsOneWidget);
-    expect(find.text('BUILDING BASELINE'), findsOneWidget);
+    expect(find.text('BUILDING BASELINE'), findsNothing);
     expect(find.text('Handstand'), findsOneWidget);
     expect(find.text('1 OF 2 DAYS'), findsOneWidget);
     expect(find.text('0 OF 2 DAYS'), findsOneWidget);
-    expect(
-      find.text(
-        'Trends appear after an exercise is trained on two separate days.',
-      ),
-      findsOneWidget,
-    );
-    // Baseline rows show no best-set value.
-    expect(find.text('Last session:'), findsOneWidget);
+    // The day counters say how trends start; no sentence repeats it.
+    expect(find.textContaining('Trends appear after'), findsNothing);
+    // Baseline rows show no best-set value: only the row with a trend does.
+    expect(find.text('21 reps'), findsOneWidget);
+    expect(find.text('15s'), findsNothing);
   });
 
   testWidgets(
@@ -166,14 +165,9 @@ void main() {
       find.text('TRAIN AN EXERCISE ON TWO SEPARATE DAYS'),
       findsNothing,
     );
-    // The how-trends-start line leads the panel — and only appears once.
-    expect(
-      find.text(
-        'Trends appear after an exercise is trained on two separate days.',
-      ),
-      findsOneWidget,
-    );
-    expect(find.text('BUILDING BASELINE'), findsOneWidget);
+    // The day counters say how trends start; no sentence repeats it.
+    expect(find.textContaining('Trends appear after'), findsNothing);
+    expect(find.text('BUILDING BASELINE'), findsNothing);
     expect(find.text('Handstand'), findsOneWidget);
     expect(find.text('Ring Row'), findsOneWidget);
     expect(find.text('1 OF 2 DAYS'), findsOneWidget);

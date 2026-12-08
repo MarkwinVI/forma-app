@@ -11,8 +11,7 @@ import 'package:forma_app/features/home/program_workout_editor_view.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  setUpAll(() {
-  });
+  setUpAll(() {});
 
   Future<void> pumpEditor(WidgetTester tester) async {
     // Wide surface: the test font is far wider per glyph than the real one,
@@ -52,7 +51,8 @@ void main() {
     );
     await tester.tap(
       find
-          .descendant(of: row.last, matching: find.byIcon(Icons.more_horiz_rounded))
+          .descendant(
+              of: row.last, matching: find.byIcon(Icons.more_horiz_rounded))
           .first,
     );
     await tester.pumpAndSettle();

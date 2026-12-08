@@ -9,9 +9,10 @@ import '../../data/services/training_schedule_service.dart';
 import 'past_workout_detail_view.dart';
 import 'workout_calendar_metrics.dart';
 
-/// Embeddable training calendar: the weekly streak, then a month grid with
-/// the days that were trained. Rendered inline (for example in the Profile
-/// tab) rather than as its own page.
+/// Embeddable training history: a month grid with the days that were
+/// trained, each one a way into that day's workout. Rendered inline (for
+/// example in the Profile tab) rather than as its own page. The week streak
+/// lives in Insights, on the Progress tab.
 class CalendarPanel extends StatefulWidget {
   final List<PastWorkout> workouts;
   final DateTime? now;
@@ -155,14 +156,10 @@ class _CalendarPanelState extends State<CalendarPanel> {
 
   @override
   Widget build(BuildContext context) {
-    final streak = _metrics.currentStreakWeeks;
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const TypeSectionLabel('Weekly streak', top: 30),
-        _StreakStatement(streak: streak),
-        const TypeSectionLabel('Calendar'),
+        const TypeSectionLabel('History', top: 30),
         _MonthGrid(
           month: _month,
           metrics: _metrics,
@@ -428,30 +425,6 @@ class _DayCell extends StatelessWidget {
     if (onTap != null) return cell;
     return Semantics(
         label: _semanticsLabel(context), excludeSemantics: true, child: cell);
-  }
-}
-
-/// The streak said as a sentence rather than shown as a hero card: the run of
-/// weeks, on its own, with the label above it doing the explaining.
-class _StreakStatement extends StatelessWidget {
-  final int streak;
-
-  const _StreakStatement({required this.streak});
-
-  @override
-  Widget build(BuildContext context) {
-    final running = streak > 0;
-
-    return Text(
-      running ? (streak == 1 ? '1 week' : '$streak weeks') : 'No streak yet',
-      style: TextStyle(
-        fontSize: 26,
-        fontWeight: FontWeight.w800,
-        color: running ? AppColors.textPrimary : AppColors.textSecondary,
-        letterSpacing: -0.78,
-        height: 1.05,
-      ),
-    );
   }
 }
 

@@ -83,7 +83,7 @@ void main() {
     );
     expect(find.text('Accessory exercise'), findsOneWidget);
     expect(
-      find.text('Any exercise from the library. Stays the same exercise.'),
+      find.text('Any exercise from the library.'),
       findsOneWidget,
     );
   });

@@ -22,6 +22,7 @@ import 'bodyweight_row.dart';
 import 'calendar_view.dart';
 import 'past_workout_detail_view.dart';
 import 'support_screens.dart';
+import 'user_id_row.dart';
 
 class DataView extends StatefulWidget {
   final bool isActive;
@@ -262,6 +263,7 @@ class _DataViewState extends State<DataView> {
   List<Widget> _buildHubContent() {
     final recentWorkouts = _workouts.take(3).toList();
     final now = _devClockService.now();
+    final userId = AuthService().currentUser?.id;
 
     return [
       CalendarPanel(
@@ -357,9 +359,11 @@ class _DataViewState extends State<DataView> {
       ),
       TypeContentRow(
         name: 'Contact support',
-        last: true,
+        last: userId == null,
         onTap: _openContactScreen,
       ),
+      // What support asks for first. Signed out there is no id to show.
+      if (userId != null) UserIdRow(userId: userId),
       const TypeSectionLabel('Account'),
       // The way into (or the state of) the membership, then the session.
       SubscriptionRows(service: MembershipService.instance),

@@ -234,42 +234,6 @@ class TrainingProgramStoreService {
     });
   }
 
-  /// Moves the program pointer one step along the schedule cycle. Called when
-  /// a workout is saved (once per local day), so the stored state always
-  /// means "the session after the last completed workout". Rest days are not
-  /// advanced here — the dashboard rolls past them by date at display time.
-  Future<void> advanceProgramStateAfterWorkout(String userId) {
-    return _write(() async {
-      final program = await _fetchActiveProgram(userId);
-      if (program == null) return;
-
-      final state = await _fetchProgramState(program.id);
-      if (state == null) return;
-
-      final cycle = scheduleCycleFor(
-        programType: program.programType,
-        frequencyPerWeek: program.frequencyPerWeek,
-        dayMask: TrainingScheduleService.dayMaskFrom(program.variationRules),
-      );
-      if (cycle.isEmpty) return;
-
-      var index = state.nextStepIndex;
-      if (index < 0 ||
-          index >= cycle.length ||
-          cycle[index] != state.nextSessionType) {
-        final matched = cycle.indexOf(state.nextSessionType);
-        index = matched >= 0 ? matched : 0;
-      }
-      final nextIndex = (index + 1) % cycle.length;
-
-      await _client.from('user_training_program_state').update({
-        'next_step_index': nextIndex,
-        'next_session_type': cycle[nextIndex].dbValue,
-        'updated_at': DateTime.now().toIso8601String(),
-      }).eq('id', state.id);
-    });
-  }
-
   /// Records the planned schedule step that was completed without advancing
   /// the pointer immediately. The dashboard resolves the next step from the
   /// local date, so today's completed state remains visible until tomorrow.
@@ -328,41 +292,6 @@ class TrainingProgramStoreService {
         if (workoutSessionId != null) 'workout_session_id': workoutSessionId,
         'occurred_at': completedAt.toUtc().toIso8601String(),
       });
-    });
-  }
-
-  /// Undoes one [advanceProgramStateAfterWorkout] step. Called when the only
-  /// workout of a local day is deleted, so the slot it consumed in the split
-  /// becomes due again.
-  Future<void> rewindProgramStateAfterWorkoutDeletion(String userId) {
-    return _write(() async {
-      final program = await _fetchActiveProgram(userId);
-      if (program == null) return;
-
-      final state = await _fetchProgramState(program.id);
-      if (state == null) return;
-
-      final cycle = scheduleCycleFor(
-        programType: program.programType,
-        frequencyPerWeek: program.frequencyPerWeek,
-        dayMask: TrainingScheduleService.dayMaskFrom(program.variationRules),
-      );
-      if (cycle.isEmpty) return;
-
-      var index = state.nextStepIndex;
-      if (index < 0 ||
-          index >= cycle.length ||
-          cycle[index] != state.nextSessionType) {
-        final matched = cycle.indexOf(state.nextSessionType);
-        index = matched >= 0 ? matched : 0;
-      }
-      final previousIndex = (index - 1 + cycle.length) % cycle.length;
-
-      await _client.from('user_training_program_state').update({
-        'next_step_index': previousIndex,
-        'next_session_type': cycle[previousIndex].dbValue,
-        'updated_at': DateTime.now().toIso8601String(),
-      }).eq('id', state.id);
     });
   }
 

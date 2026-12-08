@@ -25,10 +25,13 @@ class RestDayView extends StatefulWidget {
   /// "next up" is a ruled line of the card rather than a card of its own.
   final bool contained;
 
-  /// With [contained]: the rings take whatever height is left instead of
-  /// a fixed one, and the row's button has the page's squarer corners —
-  /// for the Train tab when the day has the page to itself.
+  /// With [contained]: only the rings, the title and [line], the rings
+  /// taking whatever height is left — for the Train tab when the day has
+  /// the page to itself, which pins the day's action under this.
   final bool fill;
+
+  /// With [fill]: the calm line under the title, "Pull Day is tomorrow".
+  final String? line;
 
   const RestDayView({
     super.key,
@@ -39,6 +42,7 @@ class RestDayView extends StatefulWidget {
     this.onStartToday,
     this.contained = false,
     this.fill = false,
+    this.line,
   });
 
   @override
@@ -99,17 +103,48 @@ class _RestDayViewState extends State<RestDayView>
 
   /// Inside the program card: the same rings and words at a fixed size,
   /// so the card holds the whole rest day and nothing spills past it.
-  Widget _buildContained() {
+  /// With the page to itself: the rings in the room there is, then the
+  /// day's name and one line about what comes next.
+  Widget _buildFill() {
     return Column(
-      mainAxisSize: widget.fill ? MainAxisSize.max : MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (widget.fill)
-          Expanded(child: Center(child: _rings()))
-        else ...[
-          const SizedBox(height: 14),
-          SizedBox(height: 196, child: Center(child: _rings())),
+        Expanded(child: Center(child: _rings())),
+        const SizedBox(height: 18),
+        Text(
+          widget.title,
+          textAlign: TextAlign.center,
+          style: const TextStyle(
+            fontSize: 27,
+            fontWeight: FontWeight.w800,
+            color: AppColors.textPrimary,
+            letterSpacing: -0.54,
+          ),
+        ),
+        if (widget.line != null) ...[
+          const SizedBox(height: 8),
+          Text(
+            widget.line!,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontSize: 14.5,
+              fontWeight: FontWeight.w500,
+              color: AppColors.textSecondary,
+            ),
+          ),
         ],
+      ],
+    );
+  }
+
+  Widget _buildContained() {
+    if (widget.fill) return _buildFill();
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: 14),
+        SizedBox(height: 196, child: Center(child: _rings())),
         const SizedBox(height: 18),
         const Text(
           'RECOVERY',
@@ -185,8 +220,7 @@ class _RestDayViewState extends State<RestDayView>
                       ),
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
-                        borderRadius:
-                            BorderRadius.circular(widget.fill ? 12 : 999),
+                        borderRadius: BorderRadius.circular(999),
                         border: Border.all(
                           color: Colors.white.withValues(alpha: 0.16),
                         ),

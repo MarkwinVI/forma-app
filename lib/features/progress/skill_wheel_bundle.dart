@@ -38,6 +38,10 @@ class SkillWheelBundle {
   /// classified by how its best set moved. Null without a program.
   final PerformanceOverview? performance;
 
+  /// The moment the bundle was built at, on the app's clock — the dev clock
+  /// can move it. Insights counts its weeks and periods back from here.
+  final DateTime now;
+
   const SkillWheelBundle({
     required this.progressMap,
     required this.progressEntries,
@@ -48,6 +52,7 @@ class SkillWheelBundle {
     required this.journeyByCategory,
     this.stepStats = const {},
     required this.performance,
+    required this.now,
   });
 
   bool get hasProgram => logicSnapshot != null;
@@ -181,6 +186,7 @@ Future<SkillWheelBundle> loadSkillWheelBundle(String userId) async {
           logicSnapshot?.masteryTargets ?? MasteryTargetSettings.defaults,
     ),
     performance: derived?.performance,
+    now: devClockService.now(),
   );
 }
 

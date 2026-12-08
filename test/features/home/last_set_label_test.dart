@@ -16,7 +16,9 @@ Exercise _exercise({bool isTimed = false, bool isWeighted = false}) => Exercise(
 
 void main() {
   group('previousSetLabel', () {
-    test('a loaded lift reads as its weight against its reps — no unit, the column head has it', () {
+    test(
+        'a loaded lift reads as its weight against its reps — no unit, the column head has it',
+        () {
       expect(
         previousSetLabel(
           _exercise(isWeighted: true),

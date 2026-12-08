@@ -582,9 +582,9 @@ class _HomeViewState extends State<HomeView> with WidgetsBindingObserver {
     );
   }
 
-  /// The tab with nothing under the program's day: the week across the
-  /// top, a hairline, and the day given the rest of the page — no card,
-  /// its one action sitting just above the tab bar.
+  /// The tab with nothing under the program's day: the week's line across
+  /// the top, a hairline, and the day given the rest of the page — no
+  /// card, its one action sitting just above the tab bar.
   Widget _buildDayPage(_TrainSnapshot snapshot) {
     return Padding(
       padding: EdgeInsets.only(top: 4, bottom: _tabBarInset + _tabBarGap),
@@ -599,7 +599,7 @@ class _HomeViewState extends State<HomeView> with WidgetsBindingObserver {
             ),
           ),
           const Padding(
-            padding: EdgeInsets.fromLTRB(20, 18, 20, 0),
+            padding: EdgeInsets.fromLTRB(20, 14, 20, 0),
             child: Divider(height: 1, thickness: 1, color: AppColors.divider),
           ),
           Expanded(
@@ -620,11 +620,11 @@ class _HomeViewState extends State<HomeView> with WidgetsBindingObserver {
     final nextTitle = snapshot.metrics.today.sessionTitle;
 
     if (trained != null) {
+      final count = _exerciseCount(trained.exercises.length);
       return TrainDayPage(
-        kicker: 'TODAY',
-        body: const TrainDayDone(
-          label: 'WORKOUT FINISHED',
+        body: TrainDayDone(
           title: 'Done for today',
+          line: trained.title.isEmpty ? count : '${trained.title}, $count',
         ),
         action: TrainDayButton(
           label: 'View workout',
@@ -637,18 +637,20 @@ class _HomeViewState extends State<HomeView> with WidgetsBindingObserver {
     if (snapshot.restToday) {
       final days = snapshot.nextInDays;
       return TrainDayPage(
-        kicker: 'TODAY',
-        kickerRight: 'REST DAY',
         body: RestDayView(
           contained: true,
           fill: true,
-          nextTitle: nextTitle,
-          nextWhen: days == null || days < 1
-              ? null
+          title: 'Rest day',
+          line: days == null || days < 1
+              ? '$nextTitle is next'
               : days == 1
-                  ? 'tomorrow'
-                  : 'in $days days',
-          onStartToday: () {
+                  ? '$nextTitle is tomorrow'
+                  : '$nextTitle is in $days days',
+        ),
+        action: TrainDayButton(
+          label: 'Start today',
+          quiet: true,
+          onTap: () {
             AnalyticsService.capture('rest_day_started_next');
             _startWorkout(snapshot.recommendation);
           },
@@ -657,10 +659,11 @@ class _HomeViewState extends State<HomeView> with WidgetsBindingObserver {
     }
 
     return TrainDayPage(
-      kicker: 'TODAY',
       body: TrainDayWorkout(
         title: nextTitle,
-        meta: _exerciseCount(snapshot.metrics.today.exerciseCount),
+        // "Tuesday, 6 exercises".
+        meta: '${FormaDates.weekdayLong(context, snapshot.now)}, '
+            '${_exerciseCount(snapshot.metrics.today.exerciseCount)}',
         rows: _todayRows(snapshot.metrics),
         onRowTap: (row) => _openSheetExercise(ProgramSheetRow(
           exerciseId: row.exerciseId,
@@ -701,10 +704,7 @@ class _HomeViewState extends State<HomeView> with WidgetsBindingObserver {
         child: ProgramDayCard(
           kicker: 'TODAY',
           fillBody: true,
-          body: const TrainDayDone(
-            label: 'WORKOUT FINISHED',
-            title: 'Done for today',
-          ),
+          body: const TrainDayDone(title: 'Done for today'),
           actions: ProgramCardActions(
             label: 'View workout',
             quiet: true,

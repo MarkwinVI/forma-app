@@ -35,6 +35,10 @@ class ExercisePickerView extends StatefulWidget {
   final String? title;
   final String? subtitle;
 
+  /// The movement patterns the list opens filtered to, for a picker opened
+  /// to fill one of them. The filter is the user's to change from there.
+  final Set<ExerciseCategory> initialPatterns;
+
   const ExercisePickerView({
     super.key,
     required this.excludedIds,
@@ -42,6 +46,7 @@ class ExercisePickerView extends StatefulWidget {
     this.singlePick = false,
     this.title,
     this.subtitle,
+    this.initialPatterns = const {},
   }) : browsing = false;
 
   const ExercisePickerView.browse({super.key})
@@ -50,7 +55,8 @@ class ExercisePickerView extends StatefulWidget {
         singlePick = false,
         browsing = true,
         title = null,
-        subtitle = null;
+        subtitle = null,
+        initialPatterns = const {};
 
   @override
   State<ExercisePickerView> createState() => ExercisePickerViewState();
@@ -68,7 +74,7 @@ class ExercisePickerViewState extends State<ExercisePickerView> {
   final _searchController = TextEditingController();
 
   String _query = '';
-  Set<ExerciseCategory> _patterns = {};
+  late Set<ExerciseCategory> _patterns = {...widget.initialPatterns};
   Set<String> _muscles = {};
   final List<Exercise> _picked = [];
 

@@ -70,10 +70,7 @@ void main() {
                     child: ProgramDayCard(
                       kicker: 'TODAY',
                       fillBody: true,
-                      body: const TrainDayDone(
-                        label: 'WORKOUT FINISHED',
-                        title: 'Done for today',
-                      ),
+                      body: const TrainDayDone(title: 'Done for today'),
                       actions: ProgramCardActions(
                         label: 'View completed workout',
                         quiet: true,
@@ -96,7 +93,6 @@ void main() {
 
     expect(find.byType(WorkoutDoneBurst), findsOneWidget);
     expect(find.text('Done for today'), findsOneWidget);
-    expect(find.text('WORKOUT FINISHED'), findsOneWidget);
 
     final rest = tester.getSize(find.byKey(const Key('rest')));
     final card = tester.getRect(find.byKey(const Key('done')));
@@ -104,7 +100,7 @@ void main() {
 
     // The burst stays inside the card, above the words.
     final burst = tester.getRect(find.byType(WorkoutDoneBurst));
-    final label = tester.getRect(find.text('WORKOUT FINISHED'));
+    final label = tester.getRect(find.text('Done for today'));
     expect(burst.top, greaterThanOrEqualTo(card.top));
     expect(burst.bottom, lessThanOrEqualTo(label.top));
     expect(tester.takeException(), isNull);

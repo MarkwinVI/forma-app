@@ -11,7 +11,7 @@ import '../../exercises/exercise_detail_view.dart';
 import '../performance_overview.dart';
 import 'skill_wheel.dart';
 
-// ── MY PERFORMANCE ────────────────────────────────────────────────────
+// ── Trends ────────────────────────────────────────────────────────────
 
 /// Look of one trend section: label, tint, and the trailing trend icon.
 class _PerfGroupStyle {
@@ -21,11 +21,6 @@ class _PerfGroupStyle {
 
   const _PerfGroupStyle(this.label, this.color, this.icon);
 }
-
-/// How trends start — leads the panel before anything has a baseline,
-/// trails the BUILDING BASELINE group once trends exist.
-const _baselineExplainer =
-    'Trends appear after an exercise is trained on two separate days.';
 
 const _perfGroupStyles = {
   PerformanceTrend.improving: _PerfGroupStyle(
@@ -45,86 +40,28 @@ const _perfGroupStyles = {
   ),
 };
 
-/// The wheel-overview panel: every exercise in the workout lists, grouped by
-/// how its last session's volume moved against the session before it.
-/// Lives in a draggable sheet — [controller] is the sheet's scroll
-/// controller, so dragging the panel raises the sheet over the wheel.
-class PerformancePanel extends StatelessWidget {
+/// Trends: every exercise in the workout lists, grouped by how its last
+/// session's volume moved against the session before it. A plain column —
+/// the Insights sheet it sits in does the scrolling.
+class PerformanceTrends extends StatelessWidget {
   final PerformanceOverview overview;
-  final double bottomInset;
-  final ScrollController? controller;
 
-  const PerformancePanel({
-    super.key,
-    required this.overview,
-    required this.bottomInset,
-    this.controller,
-  });
+  const PerformanceTrends({super.key, required this.overview});
 
   @override
   Widget build(BuildContext context) {
-    return SingleChildScrollView(
-      controller: controller,
-      padding: EdgeInsets.fromLTRB(22, 8, 22, bottomInset),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (controller != null)
-            Center(
-              child: Container(
-                width: 36,
-                height: 4,
-                margin: const EdgeInsets.only(bottom: 10),
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(99),
-                ),
-              ),
-            ),
-          const Text(
-            'MY PERFORMANCE',
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w800,
-              letterSpacing: -0.16,
-              color: AppColors.textPrimary,
-            ),
-          ),
-          const SizedBox(height: 7),
-          // Before anything has a baseline the how-trends-start line leads
-          // the panel; once trends exist it trails the baseline group and
-          // the eyebrow names the comparison window instead.
-          if (!overview.hasComparisons)
-            const Text(
-              _baselineExplainer,
-              style: TextStyle(
-                fontSize: 12.5,
-                height: 1.5,
-                color: AppColors.textMuted,
-              ),
-            )
-          else
-            const Text(
-              'LAST SESSION VS PREVIOUS SESSION',
-              style: TextStyle(
-                fontFamily: 'RobotoMono',
-                fontSize: 10.5,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 1.35,
-                color: AppColors.textMuted,
-              ),
-            ),
-          // The trend groups are empty pre-baseline, so the panel is just
-          // the BUILDING BASELINE group with its counters.
-          for (final trend in _perfGroupStyles.keys)
-            ..._group(context, trend, overview.rowsFor(trend)),
-          ..._baselineGroup(
-            context,
-            overview.rowsFor(PerformanceTrend.buildingBaseline),
-            withFooter: overview.hasComparisons,
-          ),
-        ],
-      ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // The trend groups are empty pre-baseline, so the section is just
+        // the baseline rows with their counters.
+        for (final trend in _perfGroupStyles.keys)
+          ..._group(context, trend, overview.rowsFor(trend)),
+        ..._baselineGroup(
+          context,
+          overview.rowsFor(PerformanceTrend.buildingBaseline),
+        ),
+      ],
     );
   }
 
@@ -187,14 +124,6 @@ class PerformancePanel extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 10),
-                const Text(
-                  'Last session:',
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    color: AppColors.textMuted,
-                  ),
-                ),
-                const SizedBox(width: 10),
                 Text(
                   _bestLabel(row),
                   style: const TextStyle(
@@ -240,37 +169,15 @@ class PerformancePanel extends StatelessWidget {
   }
 
   /// The quiet trailing group: exercises still short of the two separate
-  /// trained days a trend needs, each with its day counter. [withFooter]
-  /// appends the how-trends-start line — off when that line already leads
-  /// the panel.
+  /// trained days a trend needs, each with its day counter.
   List<Widget> _baselineGroup(
     BuildContext context,
-    List<PerformanceRowData> rows, {
-    required bool withFooter,
-  }) {
+    List<PerformanceRowData> rows,
+  ) {
     if (rows.isEmpty) return const [];
     return [
       const SizedBox(height: 20),
-      const Row(
-        children: [
-          CustomPaint(
-            size: Size(7, 7),
-            painter: _DashedRingPainter(),
-          ),
-          SizedBox(width: 8),
-          Text(
-            'BUILDING BASELINE',
-            style: TextStyle(
-              fontFamily: 'RobotoMono',
-              fontSize: 10.5,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 1.35,
-              color: AppColors.textMuted,
-            ),
-          ),
-        ],
-      ),
-      const SizedBox(height: 6),
+      // No header: the day counter on each row says what the group is.
       for (final row in rows)
         _tappable(
           context,
@@ -323,17 +230,6 @@ class PerformancePanel extends StatelessWidget {
             ),
           ),
         ),
-      if (withFooter) ...[
-        const SizedBox(height: 12),
-        const Text(
-          _baselineExplainer,
-          style: TextStyle(
-            fontSize: 12.5,
-            height: 1.5,
-            color: AppColors.textMuted,
-          ),
-        ),
-      ],
     ];
   }
 
@@ -381,37 +277,6 @@ class PerformancePanel extends StatelessWidget {
     if (delta < 0) return '−$shown';
     return '0';
   }
-}
-
-/// The BUILDING BASELINE group's marker: the same 7px dot the trend groups
-/// wear, drawn as a dashed outline — a baseline still being traced.
-class _DashedRingPainter extends CustomPainter {
-  const _DashedRingPainter();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.5
-      ..color = Colors.white.withValues(alpha: 0.25);
-    final center = size.center(Offset.zero);
-    final radius = (size.shortestSide - paint.strokeWidth) / 2;
-    // Four dashes around the ring, gaps matching the dashes.
-    const dashes = 4;
-    const sweep = 3.14159265 * 2 / (dashes * 2);
-    for (var i = 0; i < dashes; i++) {
-      canvas.drawArc(
-        Rect.fromCircle(center: center, radius: radius),
-        i * sweep * 2,
-        sweep,
-        false,
-        paint,
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _DashedRingPainter oldDelegate) => false;
 }
 
 // ── Focused tree: the step list ───────────────────────────────────────

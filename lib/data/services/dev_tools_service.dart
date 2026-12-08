@@ -247,9 +247,9 @@ class DevToolsService {
   /// The days the seeded sessions land on, oldest first: one session in each
   /// of the last five complete weeks, on a day that week actually trains.
   ///
-  /// One a week rather than a cluster because that is what the streak counts —
-  /// a week with at least one session — so five sessions seed five weeks of
-  /// it, and the month reads like a month of training rather than a fortnight.
+  /// One a week rather than a cluster so the month reads like a month of
+  /// training rather than a fortnight. It does not start a streak: a week
+  /// counts toward that only with two sessions.
   /// The current week is left alone so the newest session is always in the
   /// past.
   @visibleForTesting

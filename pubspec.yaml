@@ -38,6 +38,15 @@ dependencies:
   app_tracking_transparency: ^2.0.7
   sentry_flutter: ^9.30.1
   video_player: ^2.11.1
+  # Insights' muscle map. muscle_mapper supplies the body drawings (its
+  # "minimal" set) and the names of their regions; the app colours the SVG
+  # itself with xml and draws it with flutter_svg, because the package's own
+  # widget tints each muscle as a flat shape and loses the lines between
+  # them. MIT, © 2026 Surya Mouly; the licence reaches the app's licence
+  # list through the package.
+  muscle_mapper: ^1.2.2
+  flutter_svg: ^2.5.1
+  xml: ^7.0.1
 
 dev_dependencies:
   flutter_test:

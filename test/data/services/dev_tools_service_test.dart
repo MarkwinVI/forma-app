@@ -7,7 +7,7 @@ import 'package:forma_app/features/data/workout_calendar_metrics.dart';
 
 void main() {
   group('DevToolsService.seedDaysFor', () {
-    test('seeds one session a week, so the streak reads five weeks', () {
+    test('seeds one session in each of the last five weeks', () {
       final cycle = TrainingScheduleService().cycleFor(
         programType: TrainingProgramType.upperLower,
         frequencyPerWeek: 4,
@@ -30,11 +30,13 @@ void main() {
         hasLength(5),
       );
 
+      // One session a week is short of the two a week the streak asks for,
+      // so the seed fills the calendar without starting a streak.
       final metrics = WorkoutCalendarMetrics(
         workouts: [for (final day in days) _workoutOn(day)],
         now: today,
       );
-      expect(metrics.currentStreakWeeks, 5);
+      expect(metrics.currentStreakWeeks, 0);
     });
 
     test('a program with no training day seeds nothing', () {

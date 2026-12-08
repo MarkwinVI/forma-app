@@ -2,23 +2,15 @@ import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/polished.dart';
-import '../../../core/widgets/type_led.dart';
 import 'today_workout_card.dart';
 import 'workout_done_burst.dart';
 
 /// The Train tab's day when it has the page to itself — no card around it,
-/// nothing under it. One frame for every state: a mono line saying which
-/// day this is, the day's content taking whatever room there is, and its
-/// one action on the bottom edge.
+/// nothing under it. One frame for every state: the day's content taking
+/// whatever room there is, and its one action on the bottom edge.
 class TrainDayPage extends StatelessWidget {
-  /// "TODAY".
-  final String? kicker;
-
-  /// Its quieter partner on the right: "REST DAY".
-  final String? kickerRight;
-
-  /// The day itself. It is given the height between the kicker and the
-  /// action, and decides what flexes inside it.
+  /// The day itself. It is given the height above the action, and decides
+  /// what flexes inside it.
   final Widget body;
 
   /// The action pinned under the body; null for a day with none.
@@ -26,8 +18,6 @@ class TrainDayPage extends StatelessWidget {
 
   const TrainDayPage({
     super.key,
-    this.kicker,
-    this.kickerRight,
     required this.body,
     this.action,
   });
@@ -37,37 +27,6 @@ class TrainDayPage extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (kicker != null)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    kicker!,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: monoStyle(
-                      size: 11,
-                      letterSpacing: 1.76,
-                      color: AppColors.accentPrimary,
-                    ),
-                  ),
-                ),
-                if (kickerRight != null) ...[
-                  const SizedBox(width: 10),
-                  Text(
-                    kickerRight!,
-                    style: monoStyle(
-                      size: 11,
-                      letterSpacing: 1.32,
-                      color: AppColors.textSecondary,
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
         Expanded(child: body),
         if (action != null) ...[
           const SizedBox(height: 16),
@@ -79,12 +38,13 @@ class TrainDayPage extends StatelessWidget {
 }
 
 /// A workout to start, in full: its name, how much is in it, and every
-/// exercise as a row that opens the exercise. With the whole list on the
-/// page there is nothing left for a "show the workout" button to show.
+/// exercise as a row saying what today asks of it, which opens the
+/// exercise. With the whole list on the page there is nothing left for a
+/// "show the workout" button to show.
 class TrainDayWorkout extends StatelessWidget {
   final String title;
 
-  /// "6 exercises".
+  /// "Tuesday, 6 exercises".
   final String meta;
   final List<TodayWorkoutRow> rows;
 
@@ -132,43 +92,59 @@ class TrainDayWorkout extends StatelessWidget {
 
   Widget _row(TodayWorkoutRow row) {
     final opens = onRowTap != null && row.exerciseId.isNotEmpty;
+    final tag = row.tag;
+    const nameStyle = TextStyle(
+      fontSize: 16,
+      fontWeight: FontWeight.w600,
+      color: AppColors.textPrimary,
+      letterSpacing: -0.16,
+      height: 1.3,
+    );
     final content = Container(
-      constraints: const BoxConstraints(minHeight: 46),
-      padding: const EdgeInsets.symmetric(vertical: 12),
+      constraints: const BoxConstraints(minHeight: 47),
+      padding: const EdgeInsets.symmetric(vertical: 13),
       decoration: const BoxDecoration(
         border: Border(bottom: BorderSide(color: AppColors.divider)),
       ),
+      // The target sits on the name's first line; a long name wraps under
+      // itself rather than losing its last words, and takes its tag along.
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.baseline,
+        textBaseline: TextBaseline.alphabetic,
         children: [
           Expanded(
-            child: Row(
-              children: [
-                Flexible(
-                  child: Text(
-                    row.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.textPrimary,
-                      height: 1.2,
+            child: tag == null
+                ? Text(row.name, style: nameStyle)
+                : Text.rich(
+                    TextSpan(
+                      text: row.name,
+                      children: [
+                        WidgetSpan(
+                          alignment: PlaceholderAlignment.middle,
+                          child: Padding(
+                            padding: const EdgeInsets.only(left: 8),
+                            child: LevelUpTag(tag: tag, plain: true),
+                          ),
+                        ),
+                      ],
                     ),
+                    style: nameStyle,
                   ),
-                ),
-                if (row.tag case final tag?) ...[
-                  const SizedBox(width: 8),
-                  LevelUpTag(tag: tag),
-                ],
-              ],
-            ),
           ),
-          if (opens) ...[
-            const SizedBox(width: 8),
-            const Icon(
-              Icons.chevron_right_rounded,
-              size: 18,
-              color: Color(0xFF66676E),
+          if (row.targetLabel.isNotEmpty) ...[
+            const SizedBox(width: 12),
+            Text(
+              row.targetLabel,
+              maxLines: 1,
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: tag == null ? FontWeight.w500 : FontWeight.w600,
+                color: tag == null
+                    ? AppColors.textSecondary
+                    : AppColors.accentPrimary,
+                fontFeatures: const [FontFeature.tabularFigures()],
+                height: 1.3,
+              ),
             ),
           ],
         ],
@@ -180,19 +156,18 @@ class TrainDayWorkout extends StatelessWidget {
 }
 
 /// The finished day, said the way the rest day says its own: the
-/// celebration in the room there is, a small green label, and one centred
-/// line under it.
+/// celebration in the room there is, the title, and one calm line under it.
 class TrainDayDone extends StatelessWidget {
-  /// "WORKOUT FINISHED".
-  final String label;
-
   /// "Done for today".
   final String title;
 
+  /// "Pull Day, 6 exercises"; a day with nothing to add goes without.
+  final String? line;
+
   const TrainDayDone({
     super.key,
-    required this.label,
     required this.title,
+    this.line,
   });
 
   @override
@@ -203,18 +178,6 @@ class TrainDayDone extends StatelessWidget {
         const Expanded(child: Center(child: WorkoutDoneBurst())),
         const SizedBox(height: 18),
         Text(
-          label,
-          textAlign: TextAlign.center,
-          style: const TextStyle(
-            fontFamily: 'RobotoMono',
-            fontSize: 11,
-            fontWeight: FontWeight.w700,
-            letterSpacing: 1.4,
-            color: AppColors.green,
-          ),
-        ),
-        const SizedBox(height: 8),
-        Text(
           title,
           textAlign: TextAlign.center,
           style: const TextStyle(
@@ -224,6 +187,18 @@ class TrainDayDone extends StatelessWidget {
             letterSpacing: -0.54,
           ),
         ),
+        if (line != null) ...[
+          const SizedBox(height: 8),
+          Text(
+            line!,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontSize: 14.5,
+              fontWeight: FontWeight.w500,
+              color: AppColors.textSecondary,
+            ),
+          ),
+        ],
       ],
     );
   }

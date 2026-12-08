@@ -556,7 +556,7 @@ class _ProgramWorkoutEditorViewState extends State<ProgramWorkoutEditorView> {
   Future<void> _openReorder() async {
     if (_items.length < 2) return;
 
-    final order = await Navigator.of(context).push<List<List<String>>>(
+    await Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (_) => ReorderExercisesPage(
           sections: [
@@ -571,19 +571,21 @@ class _ProgramWorkoutEditorViewState extends State<ProgramWorkoutEditorView> {
               ],
             ),
           ],
+          // Saved as each drag lands, like every other edit here.
+          onChanged: (order) {
+            if (!mounted || order.isEmpty) return;
+            final byId = {for (final item in _items) item.id: item};
+            setState(() {
+              _items = [
+                for (final id in order.first)
+                  if (byId[id] != null) byId[id]!,
+              ];
+            });
+            _edited();
+          },
         ),
       ),
     );
-    if (order == null || !mounted) return;
-
-    final byId = {for (final item in _items) item.id: item};
-    setState(() {
-      _items = [
-        for (final id in order.first)
-          if (byId[id] != null) byId[id]!,
-      ];
-    });
-    _edited();
   }
 
   @override
@@ -1155,7 +1157,7 @@ class _AddKindSheet extends StatelessWidget {
                 color: AppColors.textSecondary,
               ),
               title: 'Accessory exercise',
-              body: 'Any exercise from the library. Stays the same exercise.',
+              body: 'Any exercise from the library.',
               onTap: () => pick(_AddKind.accessory),
             ),
           ],

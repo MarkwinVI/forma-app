@@ -1,18 +1,23 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/polished.dart';
 import '../../../core/widgets/tab_reset.dart';
 import '../../../data/services/analytics_service.dart';
+import '../../../data/models/workout_history_model.dart';
 import '../performance_overview.dart';
+import 'insights_panel.dart';
 import 'skill_tree_confirm.dart';
 import 'skill_tree_toast.dart';
 import 'skill_wheel.dart';
 import 'skill_wheel_panels.dart';
 
 /// The whole Progress-tab wheel screen: header, the radial wheel, and the
-/// panel below it — MY PERFORMANCE on the overview (draggable up to cover
+/// panel below it — Insights on the overview (draggable up to cover
 /// the wheel), the focused tree's step list otherwise: one media row per
 /// step, with its thumbnail, name and status. Tapping a step — its row, or
 /// its node on the wheel — opens a preview sheet: the demo, where the step
@@ -46,9 +51,16 @@ class SkillWheelScreen extends StatefulWidget {
   /// a padlock on the wheel and a lock note while focused.
   final Map<String, WheelTreeLock> treeLocks;
 
-  /// MY PERFORMANCE data for the sheet under the wheel. The sheet only
-  /// mounts when this is set (Progress tab), and slides away in edit mode.
+  /// Trends for the Insights sheet under the wheel. The sheet only mounts
+  /// when this is set (Progress tab), and slides away in edit mode.
   final PerformanceOverview? performance;
+
+  /// Saved workouts, for the sheet's Activity and Muscles worked sections.
+  final List<PastWorkout> workouts;
+
+  /// The app's idea of now (the dev clock can move it); the wall clock when
+  /// left out.
+  final DateTime? now;
 
   /// Whether this screen can change progressions: the header carries the
   /// Edit pill, and edit mode is reachable. Off, the wheel is a plain view.
@@ -115,6 +127,8 @@ class SkillWheelScreen extends StatefulWidget {
     this.activeCategoryIds = const {},
     this.treeLocks = const {},
     this.performance,
+    this.workouts = const [],
+    this.now,
     this.editable = false,
     this.startEditing = false,
     this.isActive = true,
@@ -144,9 +158,19 @@ class _SkillWheelScreenState extends State<SkillWheelScreen> {
   /// Edit mode — on from the first frame for hosts that open into it.
   late bool _editing = widget.editable && widget.startEditing;
 
+  // The Insights sheet: where it rests, how far it has been pulled up
+  // (0 at rest, 1 covering the wheel), and whether it counts as open.
+  final _sheetController = DraggableScrollableController();
+  final _sheetLift = ValueNotifier<double>(0);
+  final _activityKey = GlobalKey();
+  double _sheetRest = 0.5;
+  bool _sheetOpen = false;
+  late final DateTime _openedAt = DateTime.now();
+
   @override
   void initState() {
     super.initState();
+    _sheetController.addListener(_onSheetMoved);
     final initialId = widget.initialCategoryId;
     if (initialId != null) {
       final index = widget.families
@@ -186,7 +210,64 @@ class _SkillWheelScreenState extends State<SkillWheelScreen> {
   @override
   void dispose() {
     _tabReset?.removeListener(_onTabReset);
+    _sheetController.dispose();
+    _sheetLift.dispose();
     super.dispose();
+  }
+
+  void _onSheetMoved() {
+    if (!_sheetController.isAttached) return;
+    final span = 1 - _sheetRest;
+    final lift = span <= 0
+        ? 0.0
+        : ((_sheetController.size - _sheetRest) / span).clamp(0.0, 1.0);
+    _sheetLift.value = lift;
+    final open = lift > 0.5;
+    if (open != _sheetOpen) setState(() => _sheetOpen = open);
+  }
+
+  /// Pulls the Insights sheet over the wheel, or lets it back down to rest.
+  /// On the way up, [toActivity] lands on the Activity section instead of
+  /// the top.
+  Future<void> _moveSheet({required bool up, bool toActivity = false}) async {
+    if (!_sheetController.isAttached) return;
+    const duration = Duration(milliseconds: 340);
+    const curve = Curves.easeOutCubic;
+
+    // Started first: the sheet's controller idles its list when it begins
+    // to move, which would stop a scroll already under way.
+    final moved = _sheetController.animateTo(
+      up ? 1.0 : _sheetRest,
+      duration: duration,
+      curve: curve,
+    );
+
+    // The sheet's own list moves in step with the sheet, so it arrives
+    // already where it is going: at Activity when the streak bar opened
+    // it, back at the top when it is lowered.
+    final activity = _activityKey.currentContext;
+    final position =
+        activity == null ? null : Scrollable.maybeOf(activity)?.position;
+    if (position != null) {
+      var target = 0.0;
+      if (up && toActivity) {
+        final box = activity!.findRenderObject()!;
+        // The list can scroll less once the sheet is full height, so the
+        // target is held to what will be reachable then.
+        final growth =
+            _sheetController.sizeToPixels(1.0) - _sheetController.pixels;
+        final reachable =
+            (position.maxScrollExtent - growth).clamp(0.0, double.infinity);
+        target = RenderAbstractViewport.of(box)
+            .getOffsetToReveal(box, 0)
+            .offset
+            .clamp(0.0, reachable);
+      }
+      if ((position.pixels - target).abs() > 0.5) {
+        unawaited(position.animateTo(target, duration: duration, curve: curve));
+      }
+    }
+    await moved;
   }
 
   /// The re-tap unwinds one layer at a time: a focused tree pulls out to
@@ -198,12 +279,16 @@ class _SkillWheelScreenState extends State<SkillWheelScreen> {
     } else if (_editing) {
       _tabReset?.markHandled();
       _finishEditing();
+    } else if (_sheetOpen) {
+      _tabReset?.markHandled();
+      _moveSheet(up: false);
     }
   }
 
   /// Whether Android's back button has a layer of this screen to undo
-  /// before it may leave: a focused tree that pulls out to the wheel, or
-  /// edit mode. A tree whose own back arrow leaves the screen is left to
+  /// before it may leave: a focused tree that pulls out to the wheel, edit
+  /// mode, or the Insights sheet pulled over the wheel. A tree whose own
+  /// back arrow leaves the screen is left to
   /// the route. Only Android has the button; elsewhere the route's own
   /// back gesture stays as it was.
   bool get _backUnwinds {
@@ -211,16 +296,18 @@ class _SkillWheelScreenState extends State<SkillWheelScreen> {
     if (_sel != null) {
       return !(widget.exitOnTreeBack && widget.onBack != null);
     }
-    return _editing;
+    return _editing || _sheetOpen;
   }
 
   /// The back button, one layer at a time, the way the re-tap does it:
-  /// the tree's back arrow first, then Done.
+  /// the tree's back arrow first, then Done, then the Insights sheet.
   void _onSystemBack() {
     if (_sel != null) {
       _treeBack();
     } else if (_editing) {
       _finishEditing();
+    } else if (_sheetOpen) {
+      _moveSheet(up: false);
     }
   }
 
@@ -575,6 +662,7 @@ class _SkillWheelScreenState extends State<SkillWheelScreen> {
           final minFraction =
               (1 - (headerHeight + bandHeight) / constraints.maxHeight)
                   .clamp(0.15, 0.9);
+          _sheetRest = minFraction;
 
           return Stack(
             fit: StackFit.expand,
@@ -777,7 +865,7 @@ class _SkillWheelScreenState extends State<SkillWheelScreen> {
                     },
                   ),
                 ),
-              // MY PERFORMANCE rides in a sheet: resting just under the wheel,
+              // Insights rides in a sheet: resting just under the wheel,
               // draggable up to snap over it at the top of the page, and back
               // down to the resting view. Edit slides it off the bottom and
               // Done brings it back; while it is away it takes no touches.
@@ -788,24 +876,59 @@ class _SkillWheelScreenState extends State<SkillWheelScreen> {
                     offset: _editing ? const Offset(0, 1) : Offset.zero,
                     duration: const Duration(milliseconds: 320),
                     curve: Curves.easeOutCubic,
-                    child: DraggableScrollableSheet(
-                      initialChildSize: minFraction,
-                      minChildSize: minFraction,
-                      maxChildSize: 1.0,
-                      snap: true,
-                      builder: (context, scrollController) => DecoratedBox(
-                        decoration: const BoxDecoration(
-                          color: AppColors.bg,
-                          border: Border(
-                            top: BorderSide(color: AppColors.divider),
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        DraggableScrollableSheet(
+                          controller: _sheetController,
+                          initialChildSize: minFraction,
+                          minChildSize: minFraction,
+                          maxChildSize: 1.0,
+                          snap: true,
+                          builder: (context, scrollController) => DecoratedBox(
+                            decoration: const BoxDecoration(
+                              color: AppColors.bg,
+                              border: Border(
+                                top: BorderSide(color: AppColors.divider),
+                              ),
+                            ),
+                            child: InsightsPanel(
+                              overview: widget.performance!,
+                              workouts: widget.workouts,
+                              now: widget.now ?? _openedAt,
+                              controller: scrollController,
+                              bottomInset: bottomInset,
+                              expanded: _sheetOpen,
+                              onToggle: () => _moveSheet(up: !_sheetOpen),
+                              activityKey: _activityKey,
+                            ),
                           ),
                         ),
-                        child: PerformancePanel(
-                          overview: widget.performance!,
-                          controller: scrollController,
-                          bottomInset: bottomInset,
+                        // At rest the sheet shows trends only, so a bar
+                        // above the tab bar says what else is in it. It
+                        // fades out as the sheet rises.
+                        Positioned(
+                          left: 0,
+                          right: 0,
+                          bottom: MediaQuery.of(context).padding.bottom,
+                          child: ValueListenableBuilder<double>(
+                            valueListenable: _sheetLift,
+                            builder: (context, lift, child) {
+                              final opacity = (1 - lift * 4).clamp(0.0, 1.0);
+                              return IgnorePointer(
+                                ignoring: opacity < 0.5,
+                                child: Opacity(opacity: opacity, child: child),
+                              );
+                            },
+                            child: InsightsStreakBar(
+                              workouts: widget.workouts,
+                              now: widget.now ?? _openedAt,
+                              onTap: () =>
+                                  _moveSheet(up: true, toActivity: true),
+                            ),
+                          ),
                         ),
-                      ),
+                      ],
                     ),
                   ),
                 ),

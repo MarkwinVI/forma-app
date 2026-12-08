@@ -28,13 +28,17 @@ void main() {
       WeekHeader(quota: quota(done: 1), onOpenSchedule: () => opened++),
     );
 
-    expect(find.text('THIS WEEK'), findsOneWidget);
+    expect(find.text('THIS WEEK'), findsNothing);
     // The count is a sentence, and says what it counts.
+    final count = find.text('1 of 3 workouts this week', findRichText: true);
+    expect(count, findsOneWidget);
+    // It shares one line with the way into the schedule.
+    final button = find.text('Edit schedule');
     expect(
-      find.text('1 of 3 days trained', findRichText: true),
-      findsOneWidget,
+      tester.getRect(button).center.dy,
+      moreOrLessEquals(tester.getRect(count).center.dy, epsilon: 2),
     );
-    await tester.tap(find.text('Schedule'));
+    await tester.tap(button);
     expect(opened, 1);
   });
 
@@ -152,9 +156,10 @@ void main() {
     expect(opened, isNull);
     expect(find.text('Schedule'), findsOneWidget);
 
-    // Today's workout, dragged down past tomorrow's day off.
+    // Today's workout, dragged down past tomorrow's day off — by its
+    // name, not the handle: the whole item drags.
     await tester.timedDrag(
-      find.byIcon(Icons.drag_handle_rounded).first,
+      find.text('Push Day'),
       const Offset(0, 58),
       const Duration(milliseconds: 800),
     );

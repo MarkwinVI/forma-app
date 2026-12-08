@@ -58,7 +58,8 @@ void main() {
     test('every round repeats the moves', () {
       final steps =
           quickSessionSteps(session(moves: [plank, pushUp], rounds: 2));
-      expect(steps.map((s) => s.name), ['Plank', 'Push-Up', 'Plank', 'Push-Up']);
+      expect(
+          steps.map((s) => s.name), ['Plank', 'Push-Up', 'Plank', 'Push-Up']);
       expect(steps.map((s) => s.round), [1, 1, 2, 2]);
     });
 
@@ -95,7 +96,8 @@ void main() {
 
     test('ticks through the last three seconds of a countdown', () {
       final cues = <QuickSessionCue>[];
-      final player = QuickSessionPlayer(session(moves: [plank]), onCue: cues.add);
+      final player =
+          QuickSessionPlayer(session(moves: [plank]), onCue: cues.add);
       for (var i = 0; i < 4; i++) {
         player.advance(second);
       }
@@ -139,8 +141,7 @@ void main() {
       expect(player.secondsLeft, 20);
     });
 
-    test('skip leaves a pause for its move, and a move for the next pause',
-        () {
+    test('skip leaves a pause for its move, and a move for the next pause', () {
       final player = QuickSessionPlayer(session(moves: [plank, pushUp]));
       player.skip();
       expect(player.phase, QuickSessionPhase.work);
@@ -150,8 +151,7 @@ void main() {
       expect(player.index, 1);
     });
 
-    test('back restarts the move, or from a pause goes to the one before',
-        () {
+    test('back restarts the move, or from a pause goes to the one before', () {
       final player = QuickSessionPlayer(session(moves: [plank, pushUp]));
       player.advance(second * 20); // 15 s into the plank
       player.previous();
@@ -166,7 +166,8 @@ void main() {
 
     test('finishes after the last step and then stands still', () {
       final cues = <QuickSessionCue>[];
-      final player = QuickSessionPlayer(session(moves: [plank]), onCue: cues.add);
+      final player =
+          QuickSessionPlayer(session(moves: [plank]), onCue: cues.add);
       player.advance(second * 5);
       player.advance(second * 30);
       expect(player.isFinished, isTrue);

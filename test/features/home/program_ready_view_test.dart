@@ -47,6 +47,7 @@ SkillWheelBundle _bundle() => SkillWheelBundle(
           ),
       ],
       logicSnapshot: null,
+      now: DateTime(2026, 9, 7),
       pastWorkouts: const [],
       families: [
         _family('a', 'Pullups', trunk: [

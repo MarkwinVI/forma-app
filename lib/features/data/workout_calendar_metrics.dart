@@ -1,7 +1,7 @@
 import '../../data/models/workout_history_model.dart';
 import '../../data/services/training_schedule_service.dart';
 
-/// Calendar-shaped rollups over saved workouts: per-week streaks, the days a
+/// Calendar-shaped rollups over saved workouts: the week streak, the days a
 /// month was trained, and per-day activity levels.
 class WorkoutCalendarMetrics {
   final List<PastWorkout> workouts;
@@ -43,19 +43,28 @@ class WorkoutCalendarMetrics {
 
   int get sessionsThisWeek => _sessionsPerWeek[weekStartOf(_now)] ?? 0;
 
-  /// Consecutive weeks in which at least one session was logged. One workout
-  /// carries a week — the streak is about showing up every week, not about
-  /// hitting the program's session count.
+  /// Sessions a week needs before it counts toward the streak.
+  static const sessionsPerStreakWeek = 2;
+
+  /// The shortest run that reads as a streak. One good week is a start, not
+  /// a streak, so the number goes from 0 straight to 2.
+  static const minStreakWeeks = 2;
+
+  /// Consecutive weeks with at least [sessionsPerStreakWeek] sessions each,
+  /// once [minStreakWeeks] of them follow one another; 0 before that.
   ///
-  /// A week you have already trained extends the streak straight away; a week
-  /// you have not trained yet cannot break it until it is over.
+  /// A week that has already reached its sessions extends the streak straight
+  /// away; a week that has not reached them yet cannot break it until it is
+  /// over.
   int get currentStreakWeeks {
-    var week = weekStartOf(_now);
-    if (_trained(week)) return _runEndingAt(week);
-    return _runEndingAt(TrainingScheduleService.addDays(week, -7));
+    final week = weekStartOf(_now);
+    final run = _counts(week)
+        ? _runEndingAt(week)
+        : _runEndingAt(TrainingScheduleService.addDays(week, -7));
+    return run >= minStreakWeeks ? run : 0;
   }
 
-  /// Longest run of consecutive trained weeks.
+  /// Longest streak so far, by the same rule as [currentStreakWeeks].
   int get bestStreakWeeks {
     if (_sessionsPerWeek.isEmpty) return 0;
     final weeks = _sessionsPerWeek.keys.toList()..sort();
@@ -64,30 +73,32 @@ class WorkoutCalendarMetrics {
     var cursor = weeks.first;
     final last = weekStartOf(_now);
     while (!cursor.isAfter(last)) {
-      run = _trained(cursor) ? run + 1 : 0;
+      run = _counts(cursor) ? run + 1 : 0;
       if (run > best) best = run;
       cursor = TrainingScheduleService.addDays(cursor, 7);
     }
-    return best;
+    return best >= minStreakWeeks ? best : 0;
   }
 
-  bool _trained(DateTime weekStart) => (_sessionsPerWeek[weekStart] ?? 0) > 0;
+  bool _counts(DateTime weekStart) =>
+      (_sessionsPerWeek[weekStart] ?? 0) >= sessionsPerStreakWeek;
 
-  /// How many trained weeks run back from [weekStart], inclusive.
+  /// How many counting weeks run back from [weekStart], inclusive.
   int _runEndingAt(DateTime weekStart) {
     var week = weekStart;
     var streak = 0;
-    while (_trained(week)) {
+    while (_counts(week)) {
       streak++;
       week = TrainingScheduleService.addDays(week, -7);
     }
     return streak;
   }
 
-  int get sessionsYearToDate {
-    final yearStart = DateTime(_now.year);
+  /// Sessions saved on or after [day].
+  int sessionsSince(DateTime day) {
+    final start = dayOf(day);
     return workouts
-        .where((workout) => !workout.loggedAt.isBefore(yearStart))
+        .where((workout) => !workout.loggedAt.isBefore(start))
         .length;
   }
 

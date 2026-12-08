@@ -13,6 +13,10 @@ class TodayWorkoutRow {
   final String exerciseId;
   final String name;
 
+  /// What today asks for: "3 × 8", "3 × 20s", "3 × 8 @ 10 kg". Empty when
+  /// the row was built without a prescription.
+  final String targetLabel;
+
   /// The session-before-last total: a bare count, or seconds ("18s").
   final String previousLabel;
 
@@ -29,6 +33,7 @@ class TodayWorkoutRow {
   const TodayWorkoutRow({
     this.exerciseId = '',
     required this.name,
+    this.targetLabel = '',
     required this.previousLabel,
     required this.changeLabel,
     required this.changeDir,
@@ -145,6 +150,7 @@ class TodayWorkoutContent {
     return TodayWorkoutRow(
       exerciseId: planned.exerciseId,
       name: planned.name,
+      targetLabel: planned.targetLabel,
       tag: tag,
       previousLabel: previous == null
           ? '—'
@@ -169,10 +175,36 @@ class TodayWorkoutContent {
 class LevelUpTag extends StatelessWidget {
   final TodayRowTag tag;
 
-  const LevelUpTag({super.key, this.tag = TodayRowTag.levelUp});
+  /// Sentence case on a soft blue ground with no outline — "Level up",
+  /// "New" — for the Train tab's day, which sets nothing in capitals.
+  final bool plain;
+
+  const LevelUpTag({
+    super.key,
+    this.tag = TodayRowTag.levelUp,
+    this.plain = false,
+  });
 
   @override
   Widget build(BuildContext context) {
+    if (plain) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+        decoration: BoxDecoration(
+          color: AppColors.accentSoft,
+          borderRadius: BorderRadius.circular(999),
+        ),
+        child: Text(
+          tag == TodayRowTag.newTree ? 'New' : 'Level up',
+          style: const TextStyle(
+            fontSize: 12.5,
+            fontWeight: FontWeight.w700,
+            color: AppColors.accentPrimary,
+            height: 1.3,
+          ),
+        ),
+      );
+    }
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2.5),
       decoration: BoxDecoration(

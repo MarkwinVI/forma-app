@@ -1046,7 +1046,6 @@ class _LiveWorkoutViewState extends State<LiveWorkoutView>
   void _applyReorderedItems(List<TrainingRecommendationItem> reordered) {
     _planEdited = true;
     _replaceSessionItems(reordered);
-    _showToast('Order updated');
   }
 
   // ── Rest timer ────────────────────────────────────────────────────
@@ -1441,7 +1440,7 @@ class _LiveWorkoutViewState extends State<LiveWorkoutView>
   Future<void> _openReorderExercises() async {
     if (_sessionItems.length < 2) return;
 
-    final order = await Navigator.of(context).push<List<List<String>>>(
+    await Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (_) => ReorderExercisesPage(
           sections: [
@@ -1456,18 +1455,20 @@ class _LiveWorkoutViewState extends State<LiveWorkoutView>
               ],
             ),
           ],
+          // Applied as each drag lands; there is no save step.
+          onChanged: (order) {
+            if (!mounted || order.isEmpty) return;
+            final byId = {
+              for (final item in _sessionItems) item.exercise.id: item,
+            };
+            _applyReorderedItems([
+              for (final id in order.first)
+                if (byId[id] != null) byId[id]!,
+            ]);
+          },
         ),
       ),
     );
-    if (order == null || order.isEmpty || !mounted) return;
-
-    final byId = {
-      for (final item in _sessionItems) item.exercise.id: item,
-    };
-    _applyReorderedItems([
-      for (final id in order.first)
-        if (byId[id] != null) byId[id]!,
-    ]);
   }
 
   /// Replacing goes straight to the search — the same page adding uses, and

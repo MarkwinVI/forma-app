@@ -26,6 +26,8 @@ void main() {
     TodayWorkoutRow(
       exerciseId: 'scap',
       name: 'Scapular Pull Ups',
+      targetLabel: '3 × 8',
+      tag: TodayRowTag.levelUp,
       previousLabel: '',
       changeLabel: '',
       changeDir: 0,
@@ -33,6 +35,7 @@ void main() {
     TodayWorkoutRow(
       exerciseId: 'row',
       name: 'Inverted Row',
+      targetLabel: '3 × 10',
       previousLabel: '',
       changeLabel: '',
       changeDir: 0,
@@ -46,10 +49,9 @@ void main() {
     await pump(
       tester,
       TrainDayPage(
-        kicker: 'TODAY',
         body: TrainDayWorkout(
           title: 'Full Body',
-          meta: '2 exercises',
+          meta: 'Tuesday, 2 exercises',
           rows: rows,
           onRowTap: (row) => opened = row,
         ),
@@ -57,11 +59,25 @@ void main() {
       ),
     );
 
-    expect(find.text('TODAY'), findsOneWidget);
+    // Nothing on the page is set in capitals to say which day it is.
+    expect(find.text('TODAY'), findsNothing);
     expect(find.text('Full Body'), findsOneWidget);
-    expect(find.text('2 exercises'), findsOneWidget);
-    expect(find.text('Scapular Pull Ups'), findsOneWidget);
+    expect(find.text('Tuesday, 2 exercises'), findsOneWidget);
+    // A row moved onto by the program carries its tag inside its name.
+    expect(
+      find.textContaining('Scapular Pull Ups', findRichText: true),
+      findsOneWidget,
+    );
+    expect(find.text('Level up'), findsOneWidget);
     expect(find.text('Inverted Row'), findsOneWidget);
+    // Each row says what today asks of it, on the name's own line.
+    expect(find.text('3 × 8'), findsOneWidget);
+    final name = tester.getRect(find.text('Inverted Row'));
+    final target = tester.getRect(find.text('3 × 10'));
+    expect(target.left, greaterThan(name.left));
+    expect(target.center.dy, moreOrLessEquals(name.center.dy, epsilon: 2));
+    // Rows no longer end in a chevron.
+    expect(find.byIcon(Icons.chevron_right_rounded), findsNothing);
     // The whole list is here: no count of the rest, no button to show it.
     expect(find.textContaining('more'), findsNothing);
     expect(find.bySemanticsLabel('Show the full workout'), findsNothing);
@@ -78,16 +94,15 @@ void main() {
     expect(started, 1);
   });
 
-  testWidgets('a finished day reads like the rest day: label, then title',
+  testWidgets('a finished day reads like the rest day: title, then a line',
       (tester) async {
     var viewed = 0;
     await pump(
       tester,
       TrainDayPage(
-        kicker: 'TODAY',
         body: const TrainDayDone(
-          label: 'WORKOUT FINISHED',
           title: 'Done for today',
+          line: 'Pull Day, 6 exercises',
         ),
         action: TrainDayButton(
           label: 'View workout',
@@ -98,11 +113,12 @@ void main() {
     );
 
     expect(find.byType(WorkoutDoneBurst), findsOneWidget);
-    final label = tester.getRect(find.text('WORKOUT FINISHED'));
+    expect(find.text('WORKOUT FINISHED'), findsNothing);
     final title = tester.getRect(find.text('Done for today'));
-    expect(label.bottom, lessThanOrEqualTo(title.top));
+    final line = tester.getRect(find.text('Pull Day, 6 exercises'));
+    expect(title.bottom, lessThanOrEqualTo(line.top));
     // Both are centred on the page.
-    expect(label.center.dx, moreOrLessEquals(title.center.dx, epsilon: 1));
+    expect(line.center.dx, moreOrLessEquals(title.center.dx, epsilon: 1));
 
     await tester.tap(find.text('View workout'));
     expect(viewed, 1);
@@ -115,21 +131,29 @@ void main() {
     await pump(
       tester,
       TrainDayPage(
-        kicker: 'TODAY',
-        kickerRight: 'REST DAY',
-        body: RestDayView(
+        body: const RestDayView(
           contained: true,
           fill: true,
-          nextTitle: 'Full Body',
-          nextWhen: 'tomorrow',
-          onStartToday: () => started++,
+          title: 'Rest day',
+          line: 'Full Body is tomorrow',
+        ),
+        action: TrainDayButton(
+          label: 'Start today',
+          quiet: true,
+          onTap: () => started++,
         ),
       ),
     );
 
-    expect(find.text('REST DAY'), findsOneWidget);
-    expect(find.text('RECOVERY'), findsOneWidget);
-    expect(find.text('TOMORROW'), findsOneWidget);
+    // The rings stay; the capitals around them do not.
+    expect(find.byIcon(Icons.bedtime_rounded), findsOneWidget);
+    expect(find.text('Rest day'), findsOneWidget);
+    expect(find.text('Full Body is tomorrow'), findsOneWidget);
+    expect(find.text('RECOVERY'), findsNothing);
+    expect(find.text('TOMORROW'), findsNothing);
+    final line = tester.getRect(find.text('Full Body is tomorrow'));
+    expect(
+        tester.getRect(find.text('Start today')).top, greaterThan(line.bottom));
     await tester.tap(find.text('Start today'));
     expect(started, 1);
     expect(tester.takeException(), isNull);

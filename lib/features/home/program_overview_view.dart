@@ -21,7 +21,10 @@ import '../../data/services/progress_service.dart';
 import '../../data/services/skill_track_service.dart';
 import '../../data/services/training_program_service.dart';
 import '../../data/services/training_schedule_service.dart';
+import '../exercises/exercise_picker_view.dart';
 import 'equipment_picker.dart';
+import 'program_balance.dart';
+import 'program_balance_view.dart';
 import 'program_day_items.dart';
 import 'program_faq.dart';
 import 'program_week_strip.dart';
@@ -186,14 +189,17 @@ class _ProgramOverviewViewState extends State<ProgramOverviewView> {
     await _loadSkillTracks();
   }
 
-  Future<void> _openDaysSheet() async {
+  Future<void> _openDaysSheet({int? suggested}) async {
     final days = await showModalBottomSheet<int>(
       context: context,
       useRootNavigator: true,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       barrierColor: Colors.black.withValues(alpha: 0.55),
-      builder: (_) => _DaysSheet(current: _trainingDaysPerWeek),
+      builder: (_) => _DaysSheet(
+        current: _trainingDaysPerWeek,
+        suggested: suggested,
+      ),
     );
 
     if (days == null || !mounted) return;
@@ -208,17 +214,21 @@ class _ProgramOverviewViewState extends State<ProgramOverviewView> {
     );
     AnalyticsService.capture('program_schedule_changed', properties: {
       'days_per_week': days,
+      if (suggested != null) 'source': 'program_balance',
     });
   }
 
-  Future<void> _openSplitSheet() async {
+  Future<void> _openSplitSheet({TrainingProgramType? suggested}) async {
     final picked = await showModalBottomSheet<TrainingProgramType>(
       context: context,
       useRootNavigator: true,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       barrierColor: Colors.black.withValues(alpha: 0.55),
-      builder: (_) => _SplitSheet(current: _logic.program.programType),
+      builder: (_) => _SplitSheet(
+        current: _logic.program.programType,
+        suggested: suggested,
+      ),
     );
 
     if (picked == null || picked == _logic.program.programType || !mounted) {
@@ -236,6 +246,7 @@ class _ProgramOverviewViewState extends State<ProgramOverviewView> {
     AnalyticsService.capture('program_split_changed', properties: {
       'split': picked.dbValue,
       'previous_split': previous.dbValue,
+      if (suggested != null) 'source': 'program_balance',
     });
   }
 
@@ -469,6 +480,324 @@ class _ProgramOverviewViewState extends State<ProgramOverviewView> {
     });
   }
 
+  // ── Program balance ────────────────────────────────────────────────────
+
+  /// The workouts the split takes turns through.
+  List<TrainingSessionType> get _programSessions =>
+      TrainingScheduleService().trainingSequenceFor(_logic.program.programType);
+
+  List<ProgramDayItem> _dayItems(TrainingSessionType sessionType) =>
+      ProgramSessionPlan.loadDay(
+        service: _programService,
+        sessionItemsConfig: _sessionItemsConfig,
+        programType: _logic.program.programType,
+        sessionType: sessionType,
+        branchSelections: _branchSelections,
+        progressMap: _progress,
+        equipment: _equipment,
+        skillTracks: _skillTracks,
+      );
+
+  /// The balance reads every workout the split takes turns through, which
+  /// on one day a week is more than the week shows.
+  ProgramBalance _balance() => ProgramBalance.compute(
+        programType: _logic.program.programType,
+        frequencyPerWeek: _trainingDaysPerWeek,
+        workouts: [
+          for (final sessionType in _programSessions)
+            balanceWorkoutFor(sessionType, _dayItems(sessionType)),
+        ],
+      );
+
+  ProgramBalanceActions get _balanceActions => ProgramBalanceActions(
+        read: _balance,
+        treeOffer: _treeOffer,
+        addTree: _addBalanceTree,
+        addAccessory: _addBalanceAccessory,
+        removeExercise: _removeBalanceExercise,
+        changeSplit: (split) => _openSplitSheet(suggested: split),
+        changeFrequency: (days) => _openDaysSheet(suggested: days),
+      );
+
+  /// The workouts a movement belongs to on this split.
+  List<TrainingSessionType> _sessionsFor(ExerciseCategory movement) => [
+        for (final sessionType in _programSessions)
+          if (TrainingProgramService.patternsForSession(sessionType)
+              .contains(movement))
+            sessionType,
+      ];
+
+  static String _dayNames(List<TrainingSessionType> sessions) =>
+      sessions.map(programWorkoutDayName).join(' and ');
+
+  /// The first tree that would train [movement] and is the user's to start:
+  /// not running, not locked, and doable with their equipment. A paused
+  /// tree resumes on the branch it was left on.
+  BalanceTreeOffer? _treeOffer(ExerciseCategory movement) {
+    final sessions = _sessionsFor(movement);
+    if (sessions.isEmpty) return null;
+
+    for (final category in SkillCategoryCatalog.all()) {
+      if (category.track != movement ||
+          !category.isBrowsable ||
+          category.trainingPaths.isEmpty ||
+          category.isLockedFor(_progress)) {
+        continue;
+      }
+      SkillTrack? track;
+      for (final candidate in _skillTracks) {
+        if (candidate.skillCategoryId == category.id) track = candidate;
+      }
+      if (track?.included ?? false) continue;
+
+      final branchId = track?.branchId ?? category.defaultTrainingPathId;
+      if (!ProgramStartPlanner.canTrainBranch(_equipment, category, branchId)) {
+        continue;
+      }
+      final start = ProgramSessionPlan.currentExerciseForPath(
+        skillCategoryId: category.id,
+        branchId: branchId,
+        progressMap: _progress,
+      );
+      if (start == null) continue;
+
+      // The workouts it joins, counted week by week through one turn of
+      // the split.
+      final perSession = [
+        for (final sessionType in sessions)
+          ProgramBalance.weeklyRuns(
+            programType: _logic.program.programType,
+            frequencyPerWeek: _trainingDaysPerWeek,
+            sessionType: sessionType,
+          ),
+      ];
+      final weeks = [
+        for (var week = 0; week < perSession.first.length; week++)
+          perSession.fold<int>(0, (sum, runs) => sum + runs[week]),
+      ];
+      return BalanceTreeOffer(
+        skillCategoryId: category.id,
+        branchId: branchId,
+        title: category.title,
+        startsAt: start.name,
+        workouts: _dayNames(sessions),
+        minPerWeek: weeks.reduce((a, b) => a < b ? a : b),
+        maxPerWeek: weeks.reduce((a, b) => a > b ? a : b),
+      );
+    }
+    return null;
+  }
+
+  /// Starts the tree. Its row needs no writing: a running tree no workout
+  /// trains yet joins the workouts its movement belongs to when the day is
+  /// read.
+  Future<BalanceChange?> _addBalanceTree(BalanceTreeOffer offer) async {
+    final userId = AuthService().currentUser?.id;
+    if (userId == null) return null;
+
+    await _skillTrackService.upsertTrack(
+      userId,
+      skillCategoryId: offer.skillCategoryId,
+      branchId: offer.branchId,
+    );
+    // A tree never trained has no working step yet: the one it opens on
+    // becomes it, as it would from the wheel.
+    final start = ProgramSessionPlan.currentExerciseForPath(
+      skillCategoryId: offer.skillCategoryId,
+      branchId: offer.branchId,
+      progressMap: _progress,
+    );
+    if (start != null &&
+        (_progress[start.id] ?? ExerciseStatus.inactive) ==
+            ExerciseStatus.inactive) {
+      await ProgressService().upsert(userId, start.id, ExerciseStatus.active);
+      _progressOverrides[start.id] = ExerciseStatus.active;
+    }
+    AnalyticsService.capture('skill_track_added', properties: {
+      'skill_tree_id': offer.skillCategoryId,
+      'branch_id': offer.branchId,
+      'source': 'program_balance',
+    });
+    await _loadSkillTracks();
+
+    return BalanceChange(
+      message: '${offer.title} skill tree added to ${offer.workouts}',
+      undo: () async {
+        await _skillTrackService.setIncluded(
+          userId,
+          offer.skillCategoryId,
+          included: false,
+        );
+        await _loadSkillTracks();
+      },
+    );
+  }
+
+  /// Opens the exercise search on [movement] and appends what is picked to
+  /// the workout that movement belongs to.
+  Future<BalanceChange?> _addBalanceAccessory(ExerciseCategory movement) async {
+    final sessions = _sessionsFor(movement);
+    final sessionType =
+        sessions.isEmpty ? _programSessions.first : sessions.first;
+    final items = _dayItems(sessionType);
+
+    final picked = await Navigator.of(context).push<List<Exercise>>(
+      MaterialPageRoute(
+        builder: (_) => ExercisePickerView(
+          excludedIds: {
+            for (final item in items)
+              if (item.exerciseId != null) item.exerciseId!,
+          },
+          progressMap: _progress,
+          initialPatterns: {movement},
+        ),
+      ),
+    );
+    if (picked == null || picked.isEmpty || !mounted) return null;
+
+    final before = _sessionItemsConfig;
+    final config = Map<String, dynamic>.from(before);
+    writeProgramDayConfig(
+      config,
+      sessionType,
+      ProgramSessionPlan.serializeDay([
+        ...items,
+        for (final exercise in picked)
+          ProgramDayItem(
+            id: '${newProgramItemId()}-${exercise.id}',
+            kind: ProgramDayItemKind.exercise,
+            name: exercise.name,
+            exerciseId: exercise.id,
+          ),
+      ]),
+    );
+    await _saveLogic(sessionItemsConfig: config);
+    AnalyticsService.capture('program_balance_accessory_added', properties: {
+      'movement': movement.name,
+      'session_type': sessionType.dbValue,
+      'exercise_ids': [for (final exercise in picked) exercise.id],
+    });
+
+    final day = programWorkoutDayName(sessionType);
+    return BalanceChange(
+      message: picked.length == 1
+          ? '${picked.first.name} added to $day'
+          : '${picked.length} exercises added to $day',
+      undo: () => _saveLogic(sessionItemsConfig: before),
+    );
+  }
+
+  /// Takes [exercise] out of every workout that has it. A skill tree's
+  /// exercise stops its tree, the way removing it in the workout editor
+  /// does: the tree pauses and its progress stays.
+  Future<BalanceChange?> _removeBalanceExercise(
+    ExerciseCategory movement,
+    BalanceExercise exercise,
+  ) async {
+    final kind = exercise.source == BalanceExerciseSource.skillTree
+        ? ProgramDayItemKind.progression
+        : ProgramDayItemKind.exercise;
+    final before = _sessionItemsConfig;
+    final config = Map<String, dynamic>.from(before);
+    final removedFrom = <TrainingSessionType>[];
+    final removedTrees = <String>{};
+
+    for (final sessionType in _programSessions) {
+      final items = _dayItems(sessionType);
+      final kept = <ProgramDayItem>[];
+      for (final item in items) {
+        if (item.kind == kind &&
+            item.name == exercise.name &&
+            balanceCategoryFor(item) == movement) {
+          if (item.kind == ProgramDayItemKind.progression &&
+              item.skillCategoryId != null) {
+            removedTrees.add(item.skillCategoryId!);
+          }
+        } else {
+          kept.add(item);
+        }
+      }
+      if (kept.length == items.length) continue;
+      writeProgramDayConfig(
+        config,
+        sessionType,
+        ProgramSessionPlan.serializeDay(kept),
+      );
+      removedFrom.add(sessionType);
+    }
+    if (removedFrom.isEmpty) return null;
+
+    // Paused before the plan is saved, as the editor does it: a plan that
+    // then fails to save still reads without the tree.
+    final paused = <String>{
+      for (final sessionType in removedFrom)
+        ..._programService
+            .treesLeftBySavedDay(
+              programType: _logic.program.programType,
+              sessionType: sessionType,
+              sessionItemsConfig: config,
+              skillTracks: _skillTracks,
+            )
+            .where(removedTrees.contains),
+    };
+    final userId = AuthService().currentUser?.id;
+    if (paused.isNotEmpty && userId != null) {
+      for (final skillCategoryId in paused) {
+        await _skillTrackService.setIncluded(
+          userId,
+          skillCategoryId,
+          included: false,
+        );
+        AnalyticsService.capture('progression_stopped', properties: {
+          'skill_tree_id': skillCategoryId,
+          'source': 'program_balance_remove',
+        });
+      }
+      if (mounted) {
+        setState(() {
+          _skillTracks = [
+            for (final track in _skillTracks)
+              paused.contains(track.skillCategoryId)
+                  ? track.copyWith(included: false)
+                  : track,
+          ];
+        });
+      }
+    }
+    await _saveLogic(sessionItemsConfig: config);
+    AnalyticsService.capture('program_balance_exercise_removed', properties: {
+      'movement': movement.name,
+      'source': exercise.source.name,
+      'session_types': [for (final type in removedFrom) type.dbValue],
+    });
+
+    return BalanceChange(
+      message: '${exercise.name} removed from ${_dayNames(removedFrom)}',
+      undo: () async {
+        if (userId != null) {
+          for (final skillCategoryId in paused) {
+            await _skillTrackService.setIncluded(
+              userId,
+              skillCategoryId,
+              included: true,
+            );
+          }
+        }
+        if (paused.isNotEmpty && mounted) {
+          setState(() {
+            _skillTracks = [
+              for (final track in _skillTracks)
+                paused.contains(track.skillCategoryId)
+                    ? track.copyWith(included: true)
+                    : track,
+            ];
+          });
+        }
+        await _saveLogic(sessionItemsConfig: before);
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final programType = _logic.program.programType;
@@ -503,6 +832,7 @@ class _ProgramOverviewViewState extends State<ProgramOverviewView> {
           ),
         ),
     ];
+    final balance = _balance();
     return Scaffold(
       backgroundColor: AppColors.bg,
       body: SafeArea(
@@ -534,6 +864,18 @@ class _ProgramOverviewViewState extends State<ProgramOverviewView> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    const SizedBox(height: 22),
+                    ProgramBalanceRow(
+                      balanced: balance.isBalanced,
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => ProgramBalanceView(
+                            balance: balance,
+                            actions: _balanceActions,
+                          ),
+                        ),
+                      ),
+                    ),
                     // The workouts are what this page is opened for, so they
                     // lead; the settings that shape them follow.
                     const _ProgramSectionLabel('Workouts', top: 28),
@@ -553,13 +895,13 @@ class _ProgramOverviewViewState extends State<ProgramOverviewView> {
                     _ProgramRow(
                       label: 'Frequency',
                       value: '$_trainingDaysPerWeek× a week',
-                      onTap: _openDaysSheet,
+                      onTap: () => _openDaysSheet(),
                     ),
                     _ProgramRow(
                       label: 'Split',
                       value: programType.label,
                       last: true,
-                      onTap: _openSplitSheet,
+                      onTap: () => _openSplitSheet(),
                     ),
                     if (_showSkillTracksSection) ...[
                       _ProgramSectionLabel(
@@ -1567,7 +1909,11 @@ class _DaysSheet extends StatefulWidget {
   /// Sessions a week as the program stands today.
   final int current;
 
-  const _DaysSheet({required this.current});
+  /// The count the sheet opens on when it is opened to make a suggested
+  /// change; saving it is still the user's tap.
+  final int? suggested;
+
+  const _DaysSheet({required this.current, this.suggested});
 
   @override
   State<_DaysSheet> createState() => _DaysSheetState();
@@ -1576,7 +1922,7 @@ class _DaysSheet extends StatefulWidget {
 class _DaysSheetState extends State<_DaysSheet> {
   static const _dayOptions = [1, 2, 3, 4, 5, 6, 7];
 
-  late int _picked = widget.current;
+  late int _picked = widget.suggested ?? widget.current;
 
   bool get _dirty => _picked != widget.current;
 
@@ -1657,7 +2003,11 @@ class _DaysSheetState extends State<_DaysSheet> {
 class _SplitSheet extends StatefulWidget {
   final TrainingProgramType current;
 
-  const _SplitSheet({required this.current});
+  /// The split the sheet opens on when it is opened to make a suggested
+  /// change; saving it is still the user's tap.
+  final TrainingProgramType? suggested;
+
+  const _SplitSheet({required this.current, this.suggested});
 
   @override
   State<_SplitSheet> createState() => _SplitSheetState();
@@ -1669,7 +2019,7 @@ class _SplitSheetState extends State<_SplitSheet> {
   @override
   void initState() {
     super.initState();
-    _picked = widget.current;
+    _picked = widget.suggested ?? widget.current;
   }
 
   String _splitSub(TrainingProgramType type) {

@@ -49,7 +49,9 @@ class ProgramSetupResult {
 
 // ── Question data ───────────────────────────────────────────
 
-const _days = [2, 3, 4, 5, 6];
+/// Five is the most setup offers: past that a week leaves under two days
+/// of rest. Six and seven stay reachable from the Program tab.
+const _days = [1, 2, 3, 4, 5];
 
 class _DayHint {
   final String tag;
@@ -60,6 +62,11 @@ class _DayHint {
 
 /// What each weekly frequency means for the person picking it.
 const _dayHints = {
+  1: _DayHint(
+    'Minimum',
+    'One session a week keeps you moving. Most people need two or more to '
+        'progress.',
+  ),
   2: _DayHint(
     'Light',
     'Two focused sessions can cover the minimum.',
@@ -78,15 +85,10 @@ const _dayHints = {
     'Best suited to a split routine and people who want to train most days '
         'of the week.',
   ),
-  6: _DayHint(
-    'Advanced',
-    'Best for experienced trainees using a split who can recover well from '
-        'frequent training.',
-  ),
 };
 
-/// The split is no longer a question: 2–3 days runs full body, 4–6 days a
-/// push/pull rotation.
+/// The split is no longer a question: 2–3 days runs full body, more days
+/// a push/pull rotation.
 TrainingProgramType splitForDays(int days) =>
     days <= 3 ? TrainingProgramType.fullBody : TrainingProgramType.pushPull;
 
@@ -661,7 +663,7 @@ class _ScheduleStep extends StatelessWidget {
             message: TextSpan(
               children: [
                 TextSpan(
-                  text: '$days days — ${hint.tag}. ',
+                  text: '${days == 1 ? '1 day' : '$days days'} — ${hint.tag}. ',
                   style: TextStyle(
                     fontWeight: FontWeight.w700,
                     color: days == 3 ? AppColors.green : AppColors.textPrimary,

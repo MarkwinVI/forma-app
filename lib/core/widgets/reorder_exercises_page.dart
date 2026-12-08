@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../theme/app_colors.dart';
 import 'polished.dart';
@@ -29,8 +30,9 @@ class ReorderExercisesSection {
 /// Shared drag-to-reorder page, used both by the live workout and by the
 /// program's workout editor so reordering feels identical in both places.
 ///
-/// Pops a list of id lists — one per section, in the order the user left
-/// them — or null when nothing was saved.
+/// There is nothing to save: every drag that lands is handed to
+/// [onChanged] at once, as a list of id lists — one per section, in the
+/// order they now stand — and leaving the page is only leaving it.
 class ReorderExercisesPage extends StatefulWidget {
   final List<ReorderExercisesSection> sections;
 
@@ -38,8 +40,15 @@ class ReorderExercisesPage extends StatefulWidget {
   /// about it. Most of the time the list speaks for itself.
   final String? footnote;
 
-  const ReorderExercisesPage(
-      {super.key, required this.sections, this.footnote});
+  /// Told the whole new order each time a row lands somewhere else.
+  final ValueChanged<List<List<String>>> onChanged;
+
+  const ReorderExercisesPage({
+    super.key,
+    required this.sections,
+    required this.onChanged,
+    this.footnote,
+  });
 
   /// Total rows across every section; fewer than two means there is nothing
   /// to reorder and the page is not worth opening.
@@ -61,20 +70,8 @@ class _ReorderExercisesPageState extends State<ReorderExercisesPage> {
     ];
   }
 
-  bool get _dirty {
-    for (var s = 0; s < _sections.length; s++) {
-      final original = widget.sections[s].entries;
-      for (var i = 0; i < _sections[s].length; i++) {
-        if (_sections[s][i].id != original[i].id) return true;
-      }
-    }
-    return false;
-  }
-
   @override
   Widget build(BuildContext context) {
-    final dirty = _dirty;
-
     return Scaffold(
       backgroundColor: AppColors.bg,
       appBar: AppBar(
@@ -119,12 +116,19 @@ class _ReorderExercisesPageState extends State<ReorderExercisesPage> {
                         physics: const NeverScrollableScrollPhysics(),
                         buildDefaultDragHandles: false,
                         itemCount: _sections[s].length,
+                        // A tap in the hand the moment a row lifts.
+                        onReorderStart: (_) => HapticFeedback.mediumImpact(),
                         onReorder: (oldIndex, newIndex) {
+                          if (newIndex > oldIndex) newIndex -= 1;
+                          if (newIndex == oldIndex) return;
                           setState(() {
-                            if (newIndex > oldIndex) newIndex -= 1;
                             final list = _sections[s];
                             list.insert(newIndex, list.removeAt(oldIndex));
                           });
+                          widget.onChanged([
+                            for (final section in _sections)
+                              [for (final entry in section) entry.id],
+                          ]);
                         },
                         proxyDecorator: (child, _, __) => Material(
                           color: AppColors.surface2,
@@ -154,22 +158,6 @@ class _ReorderExercisesPageState extends State<ReorderExercisesPage> {
                 ],
               ),
             ),
-            Container(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-              decoration: const BoxDecoration(
-                color: AppColors.bg,
-                border: Border(top: BorderSide(color: AppColors.divider)),
-              ),
-              child: PillButton(
-                label: dirty ? 'Save order' : 'No changes yet',
-                onTap: dirty
-                    ? () => Navigator.of(context).pop([
-                          for (final section in _sections)
-                            [for (final entry in section) entry.id],
-                        ])
-                    : null,
-              ),
-            ),
           ],
         ),
       ),
@@ -189,6 +177,15 @@ class _ReorderRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // The whole row drags at once from wherever it is touched; the handle
+    // it ends in is only the sign of that.
+    return ReorderableDragStartListener(
+      index: index,
+      child: _row(),
+    );
+  }
+
+  Widget _row() {
     return Container(
       height: 56,
       decoration: BoxDecoration(
@@ -214,17 +211,14 @@ class _ReorderRow extends StatelessWidget {
               ),
             ),
           ),
-          ReorderableDragStartListener(
-            index: index,
-            child: const SizedBox(
-              width: 44,
-              height: 44,
-              child: Icon(
-                Icons.drag_handle_rounded,
-                size: 19,
-                color: AppColors.textMuted,
-                semanticLabel: 'Drag to reorder',
-              ),
+          const SizedBox(
+            width: 44,
+            height: 44,
+            child: Icon(
+              Icons.drag_handle_rounded,
+              size: 19,
+              color: AppColors.textMuted,
+              semanticLabel: 'Drag to reorder',
             ),
           ),
           const SizedBox(width: 6),
