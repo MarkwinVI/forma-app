@@ -111,10 +111,12 @@ void main() {
     // Halfway up the list is already on its way.
     await tester.pump(const Duration(milliseconds: 170));
     final list = tester.state<ScrollableState>(
-      find.ancestor(
-        of: find.text('Activity'),
-        matching: find.byType(Scrollable),
-      ).first,
+      find
+          .ancestor(
+            of: find.text('Activity'),
+            matching: find.byType(Scrollable),
+          )
+          .first,
     );
     expect(list.position.pixels, greaterThan(0));
 

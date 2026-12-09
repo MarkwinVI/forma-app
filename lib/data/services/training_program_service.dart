@@ -878,20 +878,37 @@ class TrainingProgramService {
   /// the user's equipment can do is the one, and a session gets none when
   /// nothing on its chain fits. Full-body and upper sessions carry no
   /// accessory.
+  ///
+  /// Push and pull end on isolation work — a lateral raise, a curl — which
+  /// trains what the day's presses and pulls only assist with and is no
+  /// second helping of a movement the trees already cover. A face pull or
+  /// a shoulder press here doubled the day's horizontal pull or vertical
+  /// push. A chain is walked by what the user owns, not by whether they
+  /// train in a gym: dumbbells or a kettlebell at home get the same
+  /// accessory a gym does.
   static const Map<TrainingSessionType, List<String>> _accessoryChains = {
     TrainingSessionType.push: [
       'lateral_raise_dumbbell',
-      'kettlebell_shoulder_press',
       'lateral_raise_band',
     ],
-    // The cable face pull has no home substitute yet.
-    TrainingSessionType.pull: ['face_pull'],
+    TrainingSessionType.pull: [
+      'bicep_curl_dumbbell',
+      'kettlebell_curl',
+      'hammer_curl_band',
+    ],
     TrainingSessionType.lower: [
       'standing_calf_raise',
       'single_leg_standing_calf_raise_dumbbell',
       'single_leg_kettlebell_calf_raise',
       'banded_standing_calf_raise',
     ],
+  };
+
+  /// Equipment an accessory can be done with beyond what its own entry
+  /// asks for. The library has no kettlebell lateral raise, and the
+  /// movement is the same with one in each hand.
+  static const Map<String, Set<EquipmentItem>> _accessoryStandIns = {
+    'lateral_raise_dumbbell': {EquipmentItem.kettlebell},
   };
 
   /// The accessory for [sessionType] given what the user trains with, or
@@ -902,7 +919,10 @@ class TrainingProgramService {
   ) {
     for (final id in _accessoryChains[sessionType] ?? const <String>[]) {
       final exercise = ExerciseCatalog.findById(id);
-      if (exercise != null && equipment.canDo(exercise.equipment)) {
+      if (exercise == null) continue;
+      final standIns = _accessoryStandIns[id] ?? const <EquipmentItem>{};
+      if (equipment.canDo(exercise.equipment) ||
+          standIns.any(equipment.items.contains)) {
         return exercise;
       }
     }

@@ -26,7 +26,8 @@ void main() {
 
     test('is alphabetical inside each half', () {
       final list = ordered();
-      final library = list.where((e) => e.isLibrary).map((e) => e.name).toList();
+      final library =
+          list.where((e) => e.isLibrary).map((e) => e.name).toList();
       final tree = list.where((e) => !e.isLibrary).map((e) => e.name).toList();
       expect(library, orderedEquals(library.toList()..sort()));
       expect(tree, orderedEquals(tree.toList()..sort()));
@@ -44,7 +45,11 @@ void main() {
       final list = ordered(isFiltered: true);
       expect(list.first.isLibrary, isFalse,
           reason: 'filtered lists sort alphabetically across both halves');
-      expect(list.first.name, list.map((e) => e.name).reduce((a, b) => a.compareTo(b) <= 0 ? a : b));
+      expect(
+          list.first.name,
+          list
+              .map((e) => e.name)
+              .reduce((a, b) => a.compareTo(b) <= 0 ? a : b));
     });
 
     test('a query still ranks a prefix match above an alphabetical one', () {

@@ -189,17 +189,14 @@ class _ProgramOverviewViewState extends State<ProgramOverviewView> {
     await _loadSkillTracks();
   }
 
-  Future<void> _openDaysSheet({int? suggested}) async {
+  Future<void> _openDaysSheet({bool fromBalance = false}) async {
     final days = await showModalBottomSheet<int>(
       context: context,
       useRootNavigator: true,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       barrierColor: Colors.black.withValues(alpha: 0.55),
-      builder: (_) => _DaysSheet(
-        current: _trainingDaysPerWeek,
-        suggested: suggested,
-      ),
+      builder: (_) => _DaysSheet(current: _trainingDaysPerWeek),
     );
 
     if (days == null || !mounted) return;
@@ -214,21 +211,18 @@ class _ProgramOverviewViewState extends State<ProgramOverviewView> {
     );
     AnalyticsService.capture('program_schedule_changed', properties: {
       'days_per_week': days,
-      if (suggested != null) 'source': 'program_balance',
+      if (fromBalance) 'source': 'program_balance',
     });
   }
 
-  Future<void> _openSplitSheet({TrainingProgramType? suggested}) async {
+  Future<void> _openSplitSheet({bool fromBalance = false}) async {
     final picked = await showModalBottomSheet<TrainingProgramType>(
       context: context,
       useRootNavigator: true,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       barrierColor: Colors.black.withValues(alpha: 0.55),
-      builder: (_) => _SplitSheet(
-        current: _logic.program.programType,
-        suggested: suggested,
-      ),
+      builder: (_) => _SplitSheet(current: _logic.program.programType),
     );
 
     if (picked == null || picked == _logic.program.programType || !mounted) {
@@ -246,7 +240,7 @@ class _ProgramOverviewViewState extends State<ProgramOverviewView> {
     AnalyticsService.capture('program_split_changed', properties: {
       'split': picked.dbValue,
       'previous_split': previous.dbValue,
-      if (suggested != null) 'source': 'program_balance',
+      if (fromBalance) 'source': 'program_balance',
     });
   }
 
@@ -515,8 +509,10 @@ class _ProgramOverviewViewState extends State<ProgramOverviewView> {
         addTree: _addBalanceTree,
         addAccessory: _addBalanceAccessory,
         removeExercise: _removeBalanceExercise,
-        changeSplit: (split) => _openSplitSheet(suggested: split),
-        changeFrequency: (days) => _openDaysSheet(suggested: days),
+        // Both sheets open on what the program has today: the card names
+        // the suggestion, and the choice stays the user's.
+        changeSplit: (_) => _openSplitSheet(fromBalance: true),
+        changeFrequency: (_) => _openDaysSheet(fromBalance: true),
       );
 
   /// The workouts a movement belongs to on this split.
@@ -1909,11 +1905,7 @@ class _DaysSheet extends StatefulWidget {
   /// Sessions a week as the program stands today.
   final int current;
 
-  /// The count the sheet opens on when it is opened to make a suggested
-  /// change; saving it is still the user's tap.
-  final int? suggested;
-
-  const _DaysSheet({required this.current, this.suggested});
+  const _DaysSheet({required this.current});
 
   @override
   State<_DaysSheet> createState() => _DaysSheetState();
@@ -1922,7 +1914,7 @@ class _DaysSheet extends StatefulWidget {
 class _DaysSheetState extends State<_DaysSheet> {
   static const _dayOptions = [1, 2, 3, 4, 5, 6, 7];
 
-  late int _picked = widget.suggested ?? widget.current;
+  late int _picked = widget.current;
 
   bool get _dirty => _picked != widget.current;
 
@@ -2003,11 +1995,7 @@ class _DaysSheetState extends State<_DaysSheet> {
 class _SplitSheet extends StatefulWidget {
   final TrainingProgramType current;
 
-  /// The split the sheet opens on when it is opened to make a suggested
-  /// change; saving it is still the user's tap.
-  final TrainingProgramType? suggested;
-
-  const _SplitSheet({required this.current, this.suggested});
+  const _SplitSheet({required this.current});
 
   @override
   State<_SplitSheet> createState() => _SplitSheetState();
@@ -2019,7 +2007,7 @@ class _SplitSheetState extends State<_SplitSheet> {
   @override
   void initState() {
     super.initState();
-    _picked = widget.suggested ?? widget.current;
+    _picked = widget.current;
   }
 
   String _splitSub(TrainingProgramType type) {

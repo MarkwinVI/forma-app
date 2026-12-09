@@ -153,14 +153,17 @@ Map<String, dynamic> _day(List<String> exerciseIds) => {
       ],
     };
 
-TrainingProgramLogicSnapshot _snapshot(Map<String, dynamic> sessionItems) =>
+TrainingProgramLogicSnapshot _snapshot(
+  Map<String, dynamic> sessionItems, {
+  int frequencyPerWeek = 3,
+}) =>
     TrainingProgramLogicSnapshot(
       program: UserTrainingProgram(
         id: 'p1',
         userId: 'u1',
         programType: TrainingProgramType.fullBody,
-        scheduleVariant: 'full_body_3x',
-        frequencyPerWeek: 3,
+        scheduleVariant: 'full_body_${frequencyPerWeek}x',
+        frequencyPerWeek: frequencyPerWeek,
         variationRules: {'session_items_v1': sessionItems},
         isActive: true,
       ),
@@ -180,8 +183,9 @@ TrainingProgramLogicSnapshot _snapshot(Map<String, dynamic> sessionItems) =>
 /// every saved plan is added to.
 Future<List<Map<String, dynamic>>> _pumpProgramTab(
   WidgetTester tester,
-  Map<String, dynamic> sessionItems,
-) async {
+  Map<String, dynamic> sessionItems, {
+  int frequencyPerWeek = 3,
+}) async {
   tester.view.physicalSize = const Size(393 * 3, 1400 * 3);
   tester.view.devicePixelRatio = 3;
   addTearDown(tester.view.reset);
@@ -190,7 +194,10 @@ Future<List<Map<String, dynamic>>> _pumpProgramTab(
   await tester.pumpWidget(
     MaterialApp(
       home: ProgramOverviewView(
-        initialLogic: _snapshot(sessionItems),
+        initialLogic: _snapshot(
+          sessionItems,
+          frequencyPerWeek: frequencyPerWeek,
+        ),
         progressMap: const {},
         onSave: ({
           required programType,
@@ -226,7 +233,7 @@ void main() {
     testWidgets('offers nothing to do', (tester) async {
       await _pumpPage(tester, _balance());
 
-      expect(find.textContaining('Remove '), findsNothing);
+      expect(find.bySemanticsLabel(RegExp(r'^Remove ')), findsNothing);
       expect(find.text('Add an accessory'), findsNothing);
     });
   });
@@ -237,22 +244,22 @@ void main() {
       final fake = _Fake(_balance());
       await _pumpPage(tester, fake.current, actions: fake.actions());
       // Nothing is offered until the row is opened.
-      expect(find.textContaining('Remove '), findsNothing);
+      expect(find.bySemanticsLabel(RegExp(r'^Remove ')), findsNothing);
       await _unfold(tester, 'Horizontal push');
 
-      expect(find.text('Remove Push-up'), findsOneWidget);
-      expect(find.text('Remove Ring push-up'), findsOneWidget);
-      expect(find.text('Remove Bench press'), findsOneWidget);
-      // One link a line.
+      expect(find.bySemanticsLabel('Remove Push-up'), findsOneWidget);
+      expect(find.bySemanticsLabel('Remove Ring push-up'), findsOneWidget);
+      expect(find.bySemanticsLabel('Remove Bench press'), findsOneWidget);
+      // One button to an exercise, each on that exercise's row.
       final tops = {
         for (final name in ['Push-up', 'Ring push-up', 'Bench press'])
-          tester.getTopLeft(find.text('Remove $name')).dy,
+          tester.getTopLeft(find.bySemanticsLabel('Remove $name')).dy,
       };
       expect(tops, hasLength(3));
       // A movement in range has nothing to remove.
       await tester.tap(find.text('Squat'));
       await tester.pump();
-      expect(find.text('Remove Pistol squat'), findsNothing);
+      expect(find.bySemanticsLabel('Remove Pistol squat'), findsNothing);
     });
 
     testWidgets('removing re-reads the week and can be undone', (tester) async {
@@ -265,21 +272,21 @@ void main() {
       await _unfold(tester, 'Horizontal push');
       expect(find.text('6×'), findsOneWidget);
 
-      await tester.tap(find.text('Remove Bench press'));
+      await tester.tap(find.bySemanticsLabel('Remove Bench press'));
       await tester.pumpAndSettle();
 
       expect(fake.log, ['remove horizontalPush Bench press']);
       expect(find.text('6×'), findsNothing);
       expect(find.text('Bench press removed from Push day'), findsOneWidget);
       // In range now, so the links are gone with the problem.
-      expect(find.text('Remove Push-up'), findsNothing);
+      expect(find.bySemanticsLabel('Remove Push-up'), findsNothing);
 
       await tester.tap(find.text('Undo'));
       await tester.pumpAndSettle();
 
       expect(fake.log.last, 'undo');
       expect(find.text('6×'), findsOneWidget);
-      expect(find.text('Remove Bench press'), findsOneWidget);
+      expect(find.bySemanticsLabel('Remove Bench press'), findsOneWidget);
     });
   });
 
@@ -398,7 +405,7 @@ void main() {
       await _unfold(tester, 'Horizontal push');
       expect(find.text('6×'), findsOneWidget);
 
-      await tester.tap(find.text('Remove ${secondPush.name}'));
+      await tester.tap(find.bySemanticsLabel('Remove ${secondPush.name}'));
       await tester.pumpAndSettle();
 
       expect(saved, hasLength(1));
@@ -427,6 +434,37 @@ void main() {
       await tester.tap(find.bySemanticsLabel('Back'));
       await tester.pumpAndSettle();
       expect(find.text('Unbalanced'), findsOneWidget);
+    });
+
+    testWidgets('Update split and Update frequency open on today\'s settings',
+        (tester) async {
+      // Full Body on six days: six movements at 6×, so the card suggests
+      // fewer days or a split routine.
+      final saved = await _pumpProgramTab(
+        tester,
+        {'full_body': _day(everyMovement)},
+        frequencyPerWeek: 6,
+      );
+      await tester.tap(find.text('Program balance'));
+      await tester.pumpAndSettle();
+
+      // Nothing is picked for the user: with today's value selected the
+      // sheet has nothing to save.
+      await tester.tap(find.text('Update frequency'));
+      await tester.pumpAndSettle();
+      expect(find.text('No changes yet'), findsOneWidget);
+      expect(find.text('Save'), findsNothing);
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Update split'));
+      await tester.pumpAndSettle();
+      expect(find.text('No changes yet'), findsOneWidget);
+      expect(find.text('Save & rebuild sessions'), findsNothing);
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+
+      expect(saved, isEmpty);
     });
 
     testWidgets('Add an accessory opens the search on that movement',

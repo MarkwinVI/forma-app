@@ -64,8 +64,8 @@ void main() {
   testWidgets('an accessory lifted for reps and weight can be switched off',
       (tester) async {
     await pumpEditor(tester);
-    // The pull day's gym accessory: a cable face pull, reps × weight.
-    await openMenuFor(tester, 'Face Pull');
+    // The pull day's gym accessory: a dumbbell curl, reps × weight.
+    await openMenuFor(tester, 'Bicep Curl (Dumbbell)');
 
     expect(find.text('Auto progression'), findsOneWidget);
     expect(

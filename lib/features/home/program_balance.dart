@@ -385,57 +385,57 @@ String formatBalanceCount(double timesPerWeek) {
 String formatBalanceRange(int minPerWeek, int maxPerWeek) =>
     minPerWeek == maxPerWeek ? '$minPerWeek' : '$minPerWeek–$maxPerWeek';
 
-/// The program-level suggestion as one line of copy, or null when there is
-/// none: what the program does now, then what would bring it into range.
+/// The program-level suggestion as copy, or null when there is none. The
+/// first sentence is the rule the program breaks: how many days this split
+/// needs, or how many it can take. The second says what the suggested
+/// split does on the days the user already trains.
 String? programBalanceSuggestionSentence(ProgramBalance balance) {
   final suggestion = balance.suggestion;
   if (suggestion == null) return null;
 
+  String daysOf(int count) => count == 1 ? '1 day' : '$count days';
+  int off(MovementBalanceStatus status) =>
+      balance.movements.where((m) => m.status == status).length;
+
+  final label = balance.programType.label;
   final days = balance.frequencyPerWeek;
-  final subject = '${balance.programType.label} on $days '
-      '${days == 1 ? 'day' : 'days'}';
+  final tooLittle = off(MovementBalanceStatus.tooLittle);
+  final tooMuch = off(MovementBalanceStatus.tooMuch);
+  final light = tooLittle >= tooMuch;
+  final floor = formatBalanceCount(kBalanceFloor);
+  final ceiling = formatBalanceCount(kBalanceCeiling);
+  final atLeast = floor == '2' ? 'twice' : '$floor times';
 
-  final first = balance.movements.first.timesPerWeek;
-  final String problem;
-  if (balance.movements.every((m) => m.timesPerWeek == first)) {
-    final movement = balance.movements.first;
-    problem = 'trains each movement '
-        '${_timesAWeek(movement.minPerWeek, movement.maxPerWeek)}';
-  } else {
-    final tooLittle = balance.movements
-        .where((m) => m.status == MovementBalanceStatus.tooLittle)
-        .length;
-    final tooMuch = balance.movements
-        .where((m) => m.status == MovementBalanceStatus.tooMuch)
-        .length;
-    problem = tooLittle >= tooMuch
-        ? 'trains $tooLittle movements too little'
-        : 'trains $tooMuch movements too much';
-  }
-
-  final splits = suggestion.splits.map((split) => split.label).join(' or ');
+  // The nearest count that fixes it is the fewest days that are enough
+  // for a light week, and the most that are not too many for a heavy one.
   final frequency =
       suggestion.frequencies.isEmpty ? null : suggestion.frequencies.first;
-  final training = frequency == null
-      ? null
-      : '$frequency ${frequency == 1 ? 'day' : 'days'}';
-  final String fix;
-  if (splits.isNotEmpty && training != null) {
-    fix = '$splits, or training $training, brings';
-  } else if (splits.isNotEmpty) {
-    fix = suggestion.splits.length > 1 ? '$splits bring' : '$splits brings';
-  } else {
-    fix = 'Training $training brings';
+  final splits = suggestion.splits.map((split) => split.label).join(' or ');
+
+  final splitsDo = light
+      ? 'trains every movement at least $atLeast'
+      : 'trains no movement more than $ceiling times';
+
+  if (frequency == null) {
+    final rule = light
+        ? '$label on ${daysOf(days)} a week trains $tooLittle movements '
+            'less than $atLeast.'
+        : '$label on ${daysOf(days)} a week trains $tooMuch movements more '
+            'than $ceiling times.';
+    return splits.isEmpty ? rule : '$rule On the same days, $splits $splitsDo.';
   }
 
-  return '$subject $problem. $fix every movement into range.';
-}
-
-String _timesAWeek(int minPerWeek, int maxPerWeek) {
-  if (minPerWeek != maxPerWeek) {
-    return '$minPerWeek to $maxPerWeek times a week';
+  if (splits.isEmpty) {
+    // With no split to point at, the rule carries its own reason.
+    return light
+        ? '$label needs at least ${daysOf(frequency)} a week to train every '
+            'movement $atLeast.'
+        : '$label works on up to ${daysOf(frequency)} a week. On more, it '
+            'trains movements more than $ceiling times.';
   }
-  if (minPerWeek == 1) return 'once a week';
-  if (minPerWeek == 2) return 'twice a week';
-  return '$minPerWeek times a week';
+
+  final rule = light
+      ? '$label needs at least ${daysOf(frequency)} a week.'
+      : '$label works on up to ${daysOf(frequency)} a week.';
+  return '$rule On your ${daysOf(days)}, $splits $splitsDo.';
 }

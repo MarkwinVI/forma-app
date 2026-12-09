@@ -7,8 +7,7 @@ import 'package:forma_app/features/program/program_view.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  setUpAll(() {
-  });
+  setUpAll(() {});
 
   testWidgets('names the problem, offers retry, and never offers setup',
       (tester) async {

@@ -176,7 +176,8 @@ void main() {
   testWidgets('a new year keeps the sessions and the streak on the grid',
       (tester) async {
     tallPhone(tester);
-    await tester.pumpWidget(_panel(_threeWeeks(), now: DateTime(2027, 1, 2, 9)));
+    await tester
+        .pumpWidget(_panel(_threeWeeks(), now: DateTime(2027, 1, 2, 9)));
     await tester.pumpAndSettle();
 
     expect(tester.takeException(), isNull);

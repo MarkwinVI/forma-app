@@ -50,7 +50,8 @@ void main() {
   testWidgets('weekday letter and long name agree on Monday-first index',
       (tester) async {
     final letter = await render(tester, (c) => FormaDates.weekdayLetter(c, 0));
-    final name = await render(tester, (c) => FormaDates.weekdayLongByIndex(c, 0));
+    final name =
+        await render(tester, (c) => FormaDates.weekdayLongByIndex(c, 0));
     expect(letter, 'M');
     expect(name, 'Montag');
   });

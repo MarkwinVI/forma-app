@@ -305,8 +305,7 @@ void main() {
       expect(plan.statuses['squat_barbell_plus_75'], ExerciseStatus.active);
     });
 
-    test('a squat max of 0, or none, starts on the tree\u2019s first step',
-        () {
+    test('a squat max of 0, or none, starts on the tree\u2019s first step', () {
       // The answer setup opens on: the bar is new, so the bodyweight
       // squats come first and nothing is marked mastered behind them.
       for (final strength in [
@@ -374,8 +373,7 @@ void main() {
       expect(plan.statuses.containsKey('hinge_rdl_125_bw'), isFalse);
     });
 
-    test('with no RDL answer the weighted hinge starts on its first rung',
-        () {
+    test('with no RDL answer the weighted hinge starts on its first rung', () {
       // Setup no longer asks for an RDL max, so this is every new program.
       final plan = planFor(hasGym: true);
 
@@ -471,7 +469,7 @@ void main() {
           'pullups_scapular_pull',
           'rows_vertical_rows',
           'hinge_rdl_25_bw',
-          'face_pull',
+          'bicep_curl_dumbbell',
         ],
       );
     });

@@ -109,7 +109,7 @@ void main() {
       });
 
       final facePull =
-          pull.firstWhere((item) => item.exerciseId == 'face_pull');
+          pull.firstWhere((item) => item.exerciseId == 'bicep_curl_dumbbell');
       expect(facePull.kind, ProgramDayItemKind.exercise);
       expect(facePull.skillCategoryId, isNull);
       expect(facePull.branchId, isNull);

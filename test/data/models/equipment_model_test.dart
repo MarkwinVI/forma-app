@@ -25,8 +25,7 @@ void main() {
       expect(answer.shortLabel, '2 items');
     });
 
-    test('the retired barbell preset stays a full gym, as it was planned',
-        () {
+    test('the retired barbell preset stays a full gym, as it was planned', () {
       final answer = EquipmentAnswer.fromSetupAnswers({
         'equipment': 'barbell',
         'has_gym': true,

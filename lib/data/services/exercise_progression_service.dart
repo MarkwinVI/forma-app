@@ -317,6 +317,8 @@ class ExerciseProgressionService {
   static const Map<String, ({double kg, double lb})> _accessoryOpeningWeights =
       {
     'lateral_raise_dumbbell': (kg: 2.5, lb: 5),
+    'bicep_curl_dumbbell': (kg: 5, lb: 10),
+    // No longer added by the program; kept for the days that still hold it.
     'face_pull': (kg: 10, lb: 20),
     // Bodyweight to begin with; the user adds load when it stops being work.
     'standing_calf_raise': (kg: 0, lb: 0),

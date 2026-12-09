@@ -46,9 +46,9 @@ void main() {
       (tester) async {
     await pumpEditor(tester);
 
-    // The pull day's gym accessory is the face pull; it wears the accessory
+    // The pull day's gym accessory is the dumbbell curl; it wears the accessory
     // tag, never a skill-tree one.
-    expect(find.text('Face Pull'), findsOneWidget);
+    expect(find.text('Bicep Curl (Dumbbell)'), findsOneWidget);
     expect(find.text('Accessory'), findsOneWidget);
     expect(find.textContaining('Standalone'), findsNothing);
 

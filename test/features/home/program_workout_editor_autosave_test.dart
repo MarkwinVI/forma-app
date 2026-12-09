@@ -86,8 +86,8 @@ void main() {
     final saved = <Map<String, dynamic>>[];
     await pumpEditor(tester, onSave: (config) async => saved.add(config));
 
-    await removeRow(tester, 'Face Pull');
-    expect(find.text('Face Pull'), findsNothing);
+    await removeRow(tester, 'Bicep Curl (Dumbbell)');
+    expect(find.text('Bicep Curl (Dumbbell)'), findsNothing);
     expect(find.text('Save Pull'), findsNothing);
 
     expect(saved, hasLength(1));
@@ -95,14 +95,14 @@ void main() {
     final names = [
       for (final item in day['strength'] as List) (item as Map)['name'],
     ];
-    expect(names, isNot(contains('Face Pull')));
+    expect(names, isNot(contains('Bicep Curl (Dumbbell)')));
     expect(names, isNotEmpty);
   });
 
   testWidgets('leaving after an edit asks nothing', (tester) async {
     await pumpEditor(tester, onSave: (_) async {});
 
-    await removeRow(tester, 'Face Pull');
+    await removeRow(tester, 'Bicep Curl (Dumbbell)');
     await tapBack(tester);
 
     expect(find.text('Discard changes?'), findsNothing);
@@ -119,7 +119,7 @@ void main() {
       },
     );
 
-    await removeRow(tester, 'Face Pull');
+    await removeRow(tester, 'Bicep Curl (Dumbbell)');
     expect(find.textContaining("Couldn't save Pull"), findsOneWidget);
 
     await tester.tap(find.text('Retry'));

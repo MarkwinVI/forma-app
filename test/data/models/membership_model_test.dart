@@ -157,8 +157,8 @@ void main() {
     expect(MembershipProducts.isKnown('something_else:yearly'), isFalse);
     expect(MembershipProducts.isYearly(playYearly), isTrue);
     expect(MembershipProducts.isYearly(playMonthly), isFalse);
-    expect(MembershipProducts.same(playYearly, MembershipProducts.yearly),
-        isTrue);
+    expect(
+        MembershipProducts.same(playYearly, MembershipProducts.yearly), isTrue);
     expect(MembershipProducts.same(playYearly, playMonthly), isFalse);
     expect(MembershipProducts.same(playYearly, null), isFalse);
   });

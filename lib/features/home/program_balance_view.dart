@@ -333,17 +333,22 @@ class _ProgramBalanceViewState extends State<ProgramBalanceView> {
           ),
         ];
       case MovementBalanceStatus.tooMuch:
-        return [
-          for (final exercise in movement.exercises)
-            _ActionLink(
-              label: 'Remove ${exercise.name}',
-              destructive: true,
-              onTap: () => _run(
-                () => actions.removeExercise(movement.category, exercise),
-              ),
-            ),
-        ];
+        // Removing is offered on each exercise, not as a list of its own.
+        return const [];
     }
+  }
+
+  /// What takes an exercise out of [movement], or null where that is not
+  /// on offer: only a movement trained too much has anything to lose.
+  void Function(BalanceExercise exercise)? _removerFor(
+    MovementBalance movement,
+  ) {
+    final actions = widget.actions;
+    if (actions == null || movement.status != MovementBalanceStatus.tooMuch) {
+      return null;
+    }
+    return (exercise) =>
+        _run(() => actions.removeExercise(movement.category, exercise));
   }
 
   List<_ActionLink> _suggestionLinks() {
@@ -487,7 +492,7 @@ class _ProgramBalanceViewState extends State<ProgramBalanceView> {
                         ),
                       ),
                       Text(
-                        'frequency',
+                        'Frequency',
                         style: TextStyle(
                           fontSize: 13,
                           color: AppColors.textMuted,
@@ -506,7 +511,8 @@ class _ProgramBalanceViewState extends State<ProgramBalanceView> {
                   open: _open.contains(movements[i].category),
                   last: i == movements.length - 1,
                   links: _linksFor(movements[i]),
-                  linksEnabled: !_busy,
+                  onRemove: _removerFor(movements[i]),
+                  enabled: !_busy,
                   onTap: () => _toggle(movements[i].category),
                 ),
               // Only a split has weeks that differ.
@@ -514,8 +520,8 @@ class _ProgramBalanceViewState extends State<ProgramBalanceView> {
                 const Padding(
                   padding: EdgeInsets.only(top: 18),
                   child: Text(
-                    'On a split routine the days take turns, so some weeks '
-                    'have one more than others.',
+                    'On a split routine the days take turns, so frequency is '
+                    'averaged over two weeks.',
                     style: TextStyle(
                       fontSize: 13,
                       color: AppColors.textMuted,
@@ -531,17 +537,25 @@ class _ProgramBalanceViewState extends State<ProgramBalanceView> {
   }
 }
 
-/// The space the row's chevron takes, kept clear beside each exercise so
-/// its count sits under the row's.
+/// The space the row's chevron takes.
 const double _chevronSlot = 26;
+
+/// The width a remove button takes at the end of an exercise's row, kept
+/// clear on the header and total rows so the counts stay in one column.
+const double _removeSlot = 44;
 
 class _MovementRow extends StatelessWidget {
   final MovementBalance movement;
   final bool showWorkouts;
   final bool open;
   final bool last;
+
+  /// The add actions of a movement trained too little.
   final List<_ActionLink> links;
-  final bool linksEnabled;
+
+  /// Set where an exercise can be taken out: a movement trained too much.
+  final void Function(BalanceExercise exercise)? onRemove;
+  final bool enabled;
   final VoidCallback onTap;
 
   const _MovementRow({
@@ -550,7 +564,8 @@ class _MovementRow extends StatelessWidget {
     required this.open,
     required this.last,
     required this.links,
-    required this.linksEnabled,
+    required this.onRemove,
+    required this.enabled,
     required this.onTap,
   });
 
@@ -590,7 +605,10 @@ class _MovementRow extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(width: 12),
-                      Flexible(
+                      // Expanded, not Flexible: the label fills its share
+                      // and sets itself against the chevron. A loose box
+                      // left the unused width as a gap on the right.
+                      Expanded(
                         flex: 2,
                         child: Text(
                           verdict,
@@ -625,42 +643,27 @@ class _MovementRow extends StatelessWidget {
           ),
           if (open)
             Padding(
-              // The links bring their own 44pt of height.
-              padding: EdgeInsets.only(bottom: links.isEmpty ? 14 : 4),
+              padding: const EdgeInsets.only(bottom: 18),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  // Tight under the name it explains.
                   Text(
                     programBalanceMovementDescription(movement.category),
                     style: const TextStyle(
-                      fontSize: 14,
+                      fontSize: 13.5,
                       color: AppColors.textMuted,
                       height: 1.45,
                     ),
                   ),
-                  if (movement.exercises.isEmpty)
-                    const Padding(
-                      padding: EdgeInsets.only(top: 10),
-                      child: Text(
-                        'Nothing in your week trains this.',
-                        style: TextStyle(
-                          fontSize: 15,
-                          color: AppColors.textPrimary,
-                          height: 1.45,
-                        ),
-                      ),
-                    )
-                  else ...[
-                    for (final exercise in movement.exercises)
-                      _ExerciseLine(
-                        exercise: exercise,
-                        showWorkouts: showWorkouts,
-                      ),
-                    _TotalLine(movement: movement),
-                  ],
-                  if (links.isNotEmpty) const SizedBox(height: 6),
-                  for (final link in links)
-                    _ActionLinkRow(link: link, enabled: linksEnabled),
+                  const SizedBox(height: 12),
+                  _DetailPanel(
+                    movement: movement,
+                    showWorkouts: showWorkouts,
+                    links: links,
+                    onRemove: onRemove,
+                    enabled: enabled,
+                  ),
                 ],
               ),
             ),
@@ -670,11 +673,98 @@ class _MovementRow extends StatelessWidget {
   }
 }
 
+/// The opened row's detail on a surface of its own: the exercises and what
+/// they add up to, and what can be done about it, as rows of one table.
+class _DetailPanel extends StatelessWidget {
+  final MovementBalance movement;
+  final bool showWorkouts;
+  final List<_ActionLink> links;
+  final void Function(BalanceExercise exercise)? onRemove;
+  final bool enabled;
+
+  const _DetailPanel({
+    required this.movement,
+    required this.showWorkouts,
+    required this.links,
+    required this.onRemove,
+    required this.enabled,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final removable = onRemove != null && movement.exercises.isNotEmpty;
+    final rows = <Widget>[
+      if (movement.exercises.isEmpty)
+        ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 52),
+          child: const Align(
+            alignment: Alignment.centerLeft,
+            child: Padding(
+              padding: EdgeInsets.symmetric(vertical: 10),
+              child: Text(
+                'Nothing in your week trains this.',
+                style: TextStyle(
+                  fontSize: 15.5,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.textPrimary,
+                  height: 1.3,
+                ),
+              ),
+            ),
+          ),
+        )
+      else ...[
+        _ExerciseTableHeader(slot: removable),
+        for (final exercise in movement.exercises)
+          _ExerciseLine(
+            exercise: exercise,
+            showWorkouts: showWorkouts,
+            onRemove: onRemove == null ? null : () => onRemove!(exercise),
+            enabled: enabled,
+          ),
+        _TotalLine(movement: movement, slot: removable),
+      ],
+      for (final link in links) _PanelActionRow(link: link, enabled: enabled),
+    ];
+
+    return Container(
+      // A remove button reaches into the right padding: its mark is 28pt
+      // in a 44pt target.
+      padding: EdgeInsets.fromLTRB(16, 2, removable ? 6 : 16, 2),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (var i = 0; i < rows.length; i++) ...[
+            if (i > 0)
+              Container(
+                height: 1,
+                margin: EdgeInsets.only(right: removable ? 10 : 0),
+                color: AppColors.divider,
+              ),
+            rows[i],
+          ],
+        ],
+      ),
+    );
+  }
+}
+
 class _ExerciseLine extends StatelessWidget {
   final BalanceExercise exercise;
   final bool showWorkouts;
+  final VoidCallback? onRemove;
+  final bool enabled;
 
-  const _ExerciseLine({required this.exercise, required this.showWorkouts});
+  const _ExerciseLine({
+    required this.exercise,
+    required this.showWorkouts,
+    required this.onRemove,
+    required this.enabled,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -687,50 +777,116 @@ class _ExerciseLine extends StatelessWidget {
     ];
     final tag = [source, ...workouts].join(' · ');
     final spoken = _spokenCount(exercise.minPerWeek, exercise.maxPerWeek);
-    return Semantics(
-      label: '${[exercise.name, source, ...workouts].join(', ')}, $spoken',
-      excludeSemantics: true,
-      child: Padding(
-        padding: const EdgeInsets.only(top: 10, right: _chevronSlot),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              // The tag follows the name on its line, and drops under it
-              // when the two no longer fit side by side.
-              child: Wrap(
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: 10,
-                runSpacing: 2,
+    return Row(
+      children: [
+        Expanded(
+          child: Semantics(
+            label:
+                '${[exercise.name, source, ...workouts].join(', ')}, $spoken',
+            excludeSemantics: true,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 11),
+              child: Row(
                 children: [
-                  Text(
-                    exercise.name,
-                    style: const TextStyle(
-                      fontSize: 15,
-                      color: AppColors.textSecondary,
-                      height: 1.3,
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          exercise.name,
+                          style: const TextStyle(
+                            fontSize: 15.5,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.textPrimary,
+                            letterSpacing: -0.1,
+                            height: 1.25,
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          tag,
+                          style: const TextStyle(
+                            fontSize: 13,
+                            color: AppColors.textMuted,
+                            height: 1.3,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
+                  const SizedBox(width: 12),
                   Text(
-                    tag,
+                    _countLabel(exercise.minPerWeek, exercise.maxPerWeek),
                     style: const TextStyle(
-                      fontSize: 13,
-                      color: AppColors.textMuted,
+                      fontSize: 15.5,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textPrimary,
+                      fontFeatures: [FontFeature.tabularFigures()],
                     ),
                   ),
                 ],
               ),
             ),
-            const SizedBox(width: 10),
-            Text(
-              _countLabel(exercise.minPerWeek, exercise.maxPerWeek),
-              style: const TextStyle(
-                fontSize: 15,
-                color: AppColors.textSecondary,
-                height: 1.3,
-                fontFeatures: [FontFeature.tabularFigures()],
+          ),
+        ),
+        if (onRemove != null)
+          Pressable(
+            onTap: enabled ? onRemove : null,
+            semanticLabel: 'Remove ${exercise.name}',
+            child: SizedBox(
+              width: _removeSlot,
+              height: 44,
+              child: Center(
+                child: Container(
+                  width: 28,
+                  height: 28,
+                  decoration: const BoxDecoration(
+                    color: AppColors.surface2,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    Icons.remove_rounded,
+                    size: 18,
+                    color: enabled
+                        ? AppColors.red
+                        : AppColors.red.withValues(alpha: 0.5),
+                  ),
+                ),
               ),
             ),
+          ),
+      ],
+    );
+  }
+}
+
+/// The column names over a movement's exercises and their counts.
+class _ExerciseTableHeader extends StatelessWidget {
+  /// Whether the rows under it end in a remove button.
+  final bool slot;
+
+  const _ExerciseTableHeader({required this.slot});
+
+  @override
+  Widget build(BuildContext context) {
+    const style = TextStyle(fontSize: 12.5, color: AppColors.textMuted);
+    return Padding(
+      padding: EdgeInsets.only(
+        top: 10,
+        bottom: 10,
+        right: slot ? _removeSlot : 0,
+      ),
+      // A Wrap, so the second name drops under the first rather than
+      // overflowing when the text is set very large.
+      child: const SizedBox(
+        width: double.infinity,
+        child: Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          spacing: 12,
+          runSpacing: 2,
+          children: [
+            Text('Exercise', style: style),
+            Text('Times per week', style: style),
           ],
         ),
       ),
@@ -738,36 +894,96 @@ class _ExerciseLine extends StatelessWidget {
   }
 }
 
-/// What the exercises above it add up to — the number the verdict is on.
+/// What the exercises above it add up to — the number the verdict is on,
+/// and the one place inside the panel that takes the verdict's colour.
 class _TotalLine extends StatelessWidget {
   final MovementBalance movement;
+  final bool slot;
 
-  const _TotalLine({required this.movement});
+  const _TotalLine({required this.movement, required this.slot});
 
   @override
   Widget build(BuildContext context) {
-    final style = TextStyle(
-      fontSize: 15,
-      fontWeight: FontWeight.w600,
-      color: movement.isOff ? AppColors.amber : AppColors.textPrimary,
+    const style = TextStyle(
+      fontSize: 15.5,
+      fontWeight: FontWeight.w700,
+      color: AppColors.textPrimary,
       height: 1.3,
-      fontFeatures: const [FontFeature.tabularFigures()],
+      fontFeatures: [FontFeature.tabularFigures()],
     );
     return Semantics(
       label: 'Total, '
           '${_spokenCount(movement.minPerWeek, movement.maxPerWeek)}',
       excludeSemantics: true,
-      child: Padding(
-        padding: const EdgeInsets.only(top: 10, right: _chevronSlot),
-        child: Row(
-          children: [
-            Expanded(child: Text('Total', style: style)),
-            const SizedBox(width: 10),
-            Text(
-              _countLabel(movement.minPerWeek, movement.maxPerWeek),
-              style: style,
-            ),
-          ],
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 48),
+        child: Padding(
+          padding: EdgeInsets.only(
+            top: 10,
+            bottom: 10,
+            right: slot ? _removeSlot : 0,
+          ),
+          child: Row(
+            children: [
+              const Expanded(child: Text('Total', style: style)),
+              const SizedBox(width: 12),
+              Text(
+                _countLabel(movement.minPerWeek, movement.maxPerWeek),
+                style: movement.isOff
+                    ? style.copyWith(color: AppColors.amber)
+                    : style,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// An add action as the panel's last rows: a plus, what it adds, and the
+/// chevron of a row that leads somewhere.
+class _PanelActionRow extends StatelessWidget {
+  final _ActionLink link;
+  final bool enabled;
+
+  const _PanelActionRow({required this.link, required this.enabled});
+
+  @override
+  Widget build(BuildContext context) {
+    final color = enabled
+        ? AppColors.accentPrimary
+        : AppColors.accentPrimary.withValues(alpha: 0.5);
+    return Pressable(
+      onTap: enabled ? link.onTap : null,
+      semanticLabel: link.label,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 50),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          child: Row(
+            children: [
+              Icon(Icons.add_rounded, size: 20, color: color),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  link.label,
+                  style: TextStyle(
+                    fontSize: 15.5,
+                    fontWeight: FontWeight.w600,
+                    color: color,
+                    height: 1.3,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              const Icon(
+                Icons.chevron_right_rounded,
+                size: 18,
+                color: AppColors.textMuted,
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -777,14 +993,9 @@ class _TotalLine extends StatelessWidget {
 /// One thing a row or the suggestion offers to do.
 class _ActionLink {
   final String label;
-  final bool destructive;
   final VoidCallback onTap;
 
-  const _ActionLink({
-    required this.label,
-    required this.onTap,
-    this.destructive = false,
-  });
+  const _ActionLink({required this.label, required this.onTap});
 }
 
 /// A text link on a line of its own, 44pt tall.
@@ -796,7 +1007,7 @@ class _ActionLinkRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = link.destructive ? AppColors.red : AppColors.accentPrimary;
+    const color = AppColors.accentPrimary;
     return Align(
       alignment: Alignment.centerLeft,
       child: Pressable(

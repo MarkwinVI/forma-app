@@ -277,7 +277,60 @@ void main() {
       expect(find.text('Total'), findsOneWidget);
       expect(find.text('6×'), findsOneWidget);
       expect(find.text('MOVEMENTS'), findsOneWidget);
-      expect(find.text('frequency'), findsOneWidget);
+      expect(find.text('Frequency'), findsOneWidget);
+    });
+
+    testWidgets('an opened row is a table: column names, exercises, total',
+        (tester) async {
+      await _pumpPage(tester, _mixedBalance());
+      expect(find.text('Exercise'), findsNothing);
+      await _unfold(tester, 'Horizontal push');
+
+      final exercise = find.text('Exercise');
+      final times = find.text('Times per week');
+      expect(exercise, findsOneWidget);
+      expect(times, findsOneWidget);
+      // Names over the names, counts under "times per week", total last.
+      final headerTop = tester.getTopLeft(exercise).dy;
+      expect(
+          tester.getTopLeft(find.text('Push-up')).dy, greaterThan(headerTop));
+      expect(
+        tester.getTopLeft(find.text('Total')).dy,
+        greaterThan(tester.getTopLeft(find.text('Bench press')).dy),
+      );
+      expect(
+        tester.getTopRight(times).dx,
+        closeTo(tester.getTopRight(find.text('6×')).dx, 0.5),
+      );
+      expect(
+        tester.getTopLeft(exercise).dx,
+        closeTo(tester.getTopLeft(find.text('Push-up')).dx, 0.5),
+      );
+
+      // A movement with nothing in it has no table to head.
+      await tester.tap(find.text('Horizontal push'));
+      await tester.pump();
+      await _unfold(tester, 'Hinge');
+      expect(find.text('Exercise'), findsNothing);
+    });
+
+    testWidgets('verdicts sit against the chevron, under the column label',
+        (tester) async {
+      await _pumpPage(tester, _mixedBalance());
+
+      // 22pt page margin and the 26pt the chevron takes.
+      const edge = 393 - 22 - 26;
+      for (final verdict in const ['OK', 'Too little', 'Too much']) {
+        for (final element in find.text(verdict).evaluate()) {
+          final box = element.renderObject! as RenderBox;
+          final right = box.localToGlobal(box.size.topRight(Offset.zero)).dx;
+          expect(right, closeTo(edge, 0.5), reason: verdict);
+        }
+      }
+      expect(
+        tester.getTopRight(find.text('Frequency')).dx,
+        closeTo(393 - 22, 0.5),
+      );
     });
 
     testWidgets('verdicts and totals that are off are amber, the rest are not',
@@ -305,7 +358,8 @@ void main() {
           .widgetList<Text>(find.text('2×'))
           .map((text) => text.style?.color)
           .toSet();
-      expect(squatCounts, hasLength(2));
+      // The exercise's count and the total: both plain white.
+      expect(squatCounts, {const Color(0xFFF7F7F8)});
       expect(squatCounts, isNot(contains(const Color(0xFFE9B43D))));
       expect(squatCounts, isNot(contains(const Color(0xFF3FD07E))));
     });
@@ -388,12 +442,12 @@ void main() {
 
       expect(
         find.text(
-          'On a split routine the days take turns, so some weeks have one '
-          'more than others.',
+          'On a split routine the days take turns, so frequency is '
+          'averaged over two weeks.',
         ),
         findsOneWidget,
       );
-      expect(find.textContaining('brings every movement'), findsNothing);
+      expect(find.textContaining('needs at least'), findsNothing);
     });
 
     testWidgets('shows the program-level suggestion as one sentence',
@@ -425,8 +479,8 @@ void main() {
 
       expect(
         find.text(
-          'Push / Pull on 2 days trains each movement once a week. '
-          'Full Body, or training 4 days, brings every movement into range.',
+          'Push / Pull needs at least 4 days a week. On your 2 days, Full Body '
+          'trains every movement at least twice.',
         ),
         findsOneWidget,
       );

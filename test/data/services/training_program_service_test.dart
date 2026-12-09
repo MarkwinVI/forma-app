@@ -14,39 +14,77 @@ void main() {
           equipment,
         );
 
-    test('the push accessory follows what the user has', () {
+    Exercise? pull(EquipmentAnswer equipment) =>
+        TrainingProgramService.accessoryFor(
+          TrainingSessionType.pull,
+          equipment,
+        );
+
+    test('the push accessory is a lateral raise, by what the user owns', () {
       expect(push(EquipmentAnswer.fullGym)?.id, 'lateral_raise_dumbbell');
       expect(
         push(EquipmentAnswer.some({EquipmentItem.dumbbells}))?.id,
         'lateral_raise_dumbbell',
       );
+      // No kettlebell lateral raise in the library: the dumbbell one
+      // stands in, and no press doubles the day's vertical push.
       expect(
         push(EquipmentAnswer.some({EquipmentItem.kettlebell}))?.id,
-        'kettlebell_shoulder_press',
+        'lateral_raise_dumbbell',
       );
       expect(
         push(EquipmentAnswer.some({EquipmentItem.bands}))?.id,
         'lateral_raise_band',
       );
+      expect(
+        push(EquipmentAnswer.some({EquipmentItem.pullUpBar})),
+        isNull,
+      );
       expect(push(EquipmentAnswer.none), isNull);
     });
 
-    test('the face pull needs a gym; the calf raise takes a bar or dumbbells',
-        () {
+    test('the pull accessory is a curl, at home as in a gym', () {
+      expect(pull(EquipmentAnswer.fullGym)?.id, 'bicep_curl_dumbbell');
       expect(
-        TrainingProgramService.accessoryFor(
-          TrainingSessionType.pull,
-          EquipmentAnswer.fullGym,
-        )?.id,
-        'face_pull',
+        pull(EquipmentAnswer.some({EquipmentItem.dumbbells}))?.id,
+        'bicep_curl_dumbbell',
       );
       expect(
-        TrainingProgramService.accessoryFor(
-          TrainingSessionType.pull,
-          EquipmentAnswer.some({EquipmentItem.bands, EquipmentItem.barbell}),
-        ),
+        pull(EquipmentAnswer.some({EquipmentItem.kettlebell}))?.id,
+        'kettlebell_curl',
+      );
+      expect(
+        pull(EquipmentAnswer.some({EquipmentItem.bands}))?.id,
+        'hammer_curl_band',
+      );
+      expect(
+        pull(EquipmentAnswer.some({EquipmentItem.pullUpBar})),
         isNull,
       );
+      expect(pull(EquipmentAnswer.none), isNull);
+    });
+
+    test('no default accessory counts toward a movement the trees train', () {
+      for (final sessionType in const [
+        TrainingSessionType.push,
+        TrainingSessionType.pull,
+      ]) {
+        for (final equipment in [
+          EquipmentAnswer.fullGym,
+          EquipmentAnswer.some({EquipmentItem.dumbbells}),
+          EquipmentAnswer.some({EquipmentItem.kettlebell}),
+          EquipmentAnswer.some({EquipmentItem.bands}),
+        ]) {
+          expect(
+            TrainingProgramService.accessoryFor(sessionType, equipment)
+                ?.category,
+            ExerciseCategory.other,
+          );
+        }
+      }
+    });
+
+    test('the calf raise takes a bar, dumbbells, a kettlebell or a band', () {
       expect(
         TrainingProgramService.accessoryFor(
           TrainingSessionType.lower,

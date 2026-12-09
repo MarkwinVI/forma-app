@@ -11,8 +11,7 @@ import 'package:forma_app/features/exercises/exercise_summary_metrics.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  setUpAll(() {
-  });
+  setUpAll(() {});
 
   group('exercise summary metrics', () {
     test('reps exercises use total reps and best set', () {
@@ -185,18 +184,23 @@ void main() {
     await tester.pumpAndSettle();
 
     final chart = find.byWidgetPredicate(
-      (w) => w is CustomPaint && w.painter.runtimeType.toString() == '_TrendChartPainter',
+      (w) =>
+          w is CustomPaint &&
+          w.painter.runtimeType.toString() == '_TrendChartPainter',
     );
     expect(chart, findsOneWidget);
     final box = tester.getRect(chart);
 
     // Nothing is read until the chart is held.
-    int? scrubOf() => (tester.widget<CustomPaint>(chart).painter as dynamic).scrubIndex as int?;
+    int? scrubOf() =>
+        (tester.widget<CustomPaint>(chart).painter as dynamic).scrubIndex
+            as int?;
     expect(scrubOf(), isNull);
 
     // Hold at the left of the plot: the first session; drag to the right:
     // the last. Let go: nothing read again.
-    final gesture = await tester.startGesture(Offset(box.left + 60, box.center.dy));
+    final gesture =
+        await tester.startGesture(Offset(box.left + 60, box.center.dy));
     await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
     expect(scrubOf(), 0);
     await gesture.moveTo(Offset(box.right - 20, box.center.dy));
