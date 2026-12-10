@@ -265,7 +265,14 @@ class _ProgramBalanceViewState extends State<ProgramBalanceView> {
   Future<void> _run(Future<BalanceChange?> Function() action) async {
     final actions = widget.actions;
     if (actions == null || _busy) return;
-    setState(() => _busy = true);
+    // The Undo snackbar belongs to the app's messenger and outlives this
+    // page: tapped after the page is gone, the undo still runs, with no
+    // state left to rebuild.
+    if (mounted) {
+      setState(() => _busy = true);
+    } else {
+      _busy = true;
+    }
     BalanceChange? change;
     try {
       change = await action();
@@ -275,7 +282,10 @@ class _ProgramBalanceViewState extends State<ProgramBalanceView> {
         message: "Couldn't save that. Check your connection and try again.",
       );
     }
-    if (!mounted) return;
+    if (!mounted) {
+      _busy = false;
+      return;
+    }
     setState(() {
       _busy = false;
       _balance = actions.read();

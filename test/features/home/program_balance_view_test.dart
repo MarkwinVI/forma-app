@@ -492,6 +492,58 @@ void main() {
       expect(find.text('1×'), findsNWidgets(2));
     });
 
+    testWidgets('Undo still runs once the page has been left',
+        (tester) async {
+      tester.view.physicalSize = const Size(393, 852) * 3;
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+
+      var undone = 0;
+      final balance = _mixedBalance();
+      final actions = ProgramBalanceActions(
+        read: () => balance,
+        treeOffer: (_) => null,
+        addTree: (_) async => null,
+        addAccessory: (_) async => BalanceChange(
+          message: 'Added',
+          undo: () async => undone++,
+        ),
+        removeExercise: (_, __) async => null,
+        changeSplit: (_) async {},
+        changeFrequency: (_) async {},
+      );
+      final navigator = GlobalKey<NavigatorState>();
+      await tester.pumpWidget(
+        MaterialApp(
+          navigatorKey: navigator,
+          home: const Scaffold(body: SizedBox.expand()),
+        ),
+      );
+      navigator.currentState!.push(
+        MaterialPageRoute<void>(
+          builder: (_) =>
+              ProgramBalanceView(balance: balance, actions: actions),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await _unfold(tester, 'Hinge');
+      await tester.ensureVisible(find.text('Add an accessory'));
+      await tester.tap(find.text('Add an accessory'));
+      await tester.pumpAndSettle();
+      expect(find.text('Undo'), findsOneWidget);
+
+      // The snackbar belongs to the app's messenger and outlives the page.
+      navigator.currentState!.pop();
+      await tester.pumpAndSettle();
+      expect(find.byType(ProgramBalanceView), findsNothing);
+
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(undone, 1);
+    });
+
     testWidgets('fits a 320pt screen with large text', (tester) async {
       final balance = ProgramBalance.compute(
         programType: TrainingProgramType.pushPull,
