@@ -21,6 +21,9 @@ import 'skill_wheel_panels.dart';
 class InsightsPanel extends StatefulWidget {
   final PerformanceOverview overview;
   final List<PastWorkout> workouts;
+
+  /// Draws the muscle map on the female figure instead of the male one.
+  final bool femaleFigure;
   final DateTime now;
   final double bottomInset;
   final ScrollController? controller;
@@ -38,6 +41,7 @@ class InsightsPanel extends StatefulWidget {
     super.key,
     required this.overview,
     required this.workouts,
+    this.femaleFigure = false,
     required this.now,
     required this.bottomInset,
     this.controller,
@@ -165,6 +169,7 @@ class _InsightsPanelState extends State<InsightsPanel> {
           ),
           _MusclesSection(
             rows: _muscleRows,
+            female: widget.femaleFigure,
             range: _range,
             onRange: _setRange,
             onMore: _openMoreRanges,
@@ -620,12 +625,14 @@ class _YearGridPainter extends CustomPainter {
 /// then every group in a table.
 class _MusclesSection extends StatelessWidget {
   final List<MuscleSets> rows;
+  final bool female;
   final MuscleRange range;
   final ValueChanged<MuscleRange> onRange;
   final VoidCallback onMore;
 
   const _MusclesSection({
     required this.rows,
+    required this.female,
     required this.range,
     required this.onRange,
     required this.onMore,
@@ -657,9 +664,17 @@ class _MusclesSection extends StatelessWidget {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    _Body(side: BodySide.front, levels: levels),
+                    _Body(
+                      side: BodySide.front,
+                      female: female,
+                      levels: levels,
+                    ),
                     const SizedBox(width: 12),
-                    _Body(side: BodySide.back, levels: levels),
+                    _Body(
+                      side: BodySide.back,
+                      female: female,
+                      levels: levels,
+                    ),
                   ],
                 ),
               ),
@@ -714,9 +729,14 @@ class _MusclesSection extends StatelessWidget {
 
 class _Body extends StatelessWidget {
   final BodySide side;
+  final bool female;
   final Map<InsightMuscle, int> levels;
 
-  const _Body({required this.side, required this.levels});
+  const _Body({
+    required this.side,
+    required this.female,
+    required this.levels,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -728,7 +748,11 @@ class _Body extends StatelessWidget {
             constraints: const BoxConstraints(maxWidth: 152),
             child: AspectRatio(
               aspectRatio: MuscleBodyMap.aspectRatio,
-              child: MuscleBodyMap(side: side, levels: levels),
+              child: MuscleBodyMap(
+                side: side,
+                female: female,
+                levels: levels,
+              ),
             ),
           ),
           const SizedBox(height: 8),

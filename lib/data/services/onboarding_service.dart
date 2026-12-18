@@ -55,6 +55,17 @@ class OnboardingService {
     return row?['archetype'] as String?;
   }
 
+  /// The gender answered in onboarding: 'f', 'm', or null for "Rather not
+  /// say" and before onboarding.
+  Future<String?> fetchGender(String userId) async {
+    final row = await _client
+        .from('user_onboarding_profiles')
+        .select('gender')
+        .eq('user_id', userId)
+        .maybeSingle();
+    return row?['gender'] as String?;
+  }
+
   Future<void> saveProfile(OnboardingProfileModel profile) async {
     await _client
         .from('user_onboarding_profiles')

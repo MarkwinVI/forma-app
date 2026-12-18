@@ -205,6 +205,7 @@ class _ProgressViewState extends State<ProgressView> {
                     treeLocks: bundle.treeLocks,
                     performance: bundle.performance,
                     workouts: bundle.pastWorkouts,
+                    femaleFigure: bundle.femaleFigure,
                     now: bundle.now,
                     editable: true,
                     isActive: widget.isActive,

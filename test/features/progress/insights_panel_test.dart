@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forma_app/core/theme/app_colors.dart';
@@ -7,6 +10,7 @@ import 'package:forma_app/features/progress/performance_overview.dart';
 import 'package:forma_app/features/progress/widgets/insights_panel.dart';
 import 'package:forma_app/features/progress/widgets/muscle_body_map.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:xml/xml.dart';
 
 // Tuesday. Weeks start Monday: Dec 7 (this week), Nov 30, Nov 23.
 final _now = DateTime(2026, 12, 8, 18);
@@ -261,6 +265,62 @@ void main() {
       )));
 
       expect(find.text('No streak yet'), findsOneWidget);
+    });
+  });
+
+  group('muscle figure', () {
+    /// The ids of the regions [svg] fills with the top level's accent.
+    Set<String> accented(String svg) {
+      final colored = colorMuscleSvg(
+        svg,
+        levels: {for (final muscle in InsightMuscle.values) muscle: 4},
+        background: AppColors.surface,
+      );
+      return {
+        for (final element in XmlDocument.parse(colored).descendantElements)
+          if (element.getAttribute('id') case final id?)
+            if (element
+                .findAllElements('path')
+                .any((path) => path.getAttribute('fill') == '#3d7bff'))
+              id,
+      };
+    }
+
+    /// The drawing behind an asset key, read from the package on disk:
+    /// the test bundle's own loader hangs on files this large.
+    String drawing(String asset) {
+      final config = jsonDecode(
+        File('.dart_tool/package_config.json').readAsStringSync(),
+      ) as Map<String, dynamic>;
+      final package = (config['packages'] as List)
+          .cast<Map<String, dynamic>>()
+          .firstWhere((entry) => entry['name'] == 'muscle_mapper');
+      final root = Directory('.dart_tool')
+          .absolute
+          .uri
+          .resolve('${package['rootUri']}/');
+      return File.fromUri(
+        root.resolve(asset.replaceFirst('packages/muscle_mapper/', '')),
+      ).readAsStringSync();
+    }
+
+    test('the female drawings colour every region the male ones do', () async {
+      for (final side in BodySide.values) {
+        final male = drawing(muscleBodyAsset(side, female: false));
+        final female = drawing(muscleBodyAsset(side, female: true));
+        expect(female, isNot(male));
+
+        // The female files misspell two ids; the package's lists know
+        // both spellings, so the regions still fill.
+        String spelling(String id) => switch (id) {
+              'upper-trapzeius' => 'upper-trapezius',
+              'later-head-triceps' => 'lateral-head-triceps',
+              _ => id,
+            };
+        final femaleIds = accented(female).map(spelling).toSet();
+        expect(femaleIds, isNotEmpty);
+        expect(femaleIds, containsAll(accented(male)));
+      }
     });
   });
 

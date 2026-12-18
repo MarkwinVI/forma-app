@@ -830,7 +830,6 @@ class _FinishedWorkoutViewState extends State<FinishedWorkoutView>
                         : switch (step) {
                             _SummaryStep() => _SummaryContent(
                                 workout: widget.workout,
-                                hasNext: _steps.length > 1,
                                 previousBests: _previousBests,
                                 personalBests: _personalBests,
                               ),
@@ -1067,7 +1066,6 @@ class _SaveFailedContent extends StatelessWidget {
 
 class _SummaryContent extends StatelessWidget {
   final CompletedWorkout workout;
-  final bool hasNext;
 
   /// Best single-set value per exercise before this session, and the new
   /// bests this session set (exercise id → new best). Both empty until the
@@ -1077,7 +1075,6 @@ class _SummaryContent extends StatelessWidget {
 
   const _SummaryContent({
     required this.workout,
-    required this.hasNext,
     this.previousBests = const {},
     this.personalBests = const {},
   });
@@ -1234,19 +1231,6 @@ class _SummaryContent extends StatelessWidget {
               ),
             ),
           ),
-          if (hasNext) ...[
-            const SizedBox(height: 18),
-            const RiseIn(
-              delay: Duration(milliseconds: 220),
-              child: Text(
-                "There's more — keep going.",
-                style: TextStyle(
-                  fontSize: 13,
-                  color: AppColors.textMuted,
-                ),
-              ),
-            ),
-          ],
         ],
       ),
     );

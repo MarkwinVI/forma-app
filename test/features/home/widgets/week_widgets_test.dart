@@ -33,7 +33,7 @@ void main() {
     final count = find.text('1 of 3 workouts this week', findRichText: true);
     expect(count, findsOneWidget);
     // It shares one line with the way into the schedule.
-    final button = find.text('Edit schedule');
+    final button = find.text('Schedule');
     expect(
       tester.getRect(button).center.dy,
       moreOrLessEquals(tester.getRect(count).center.dy, epsilon: 2),

@@ -8,6 +8,7 @@ import '../../data/models/training_program_model.dart';
 import '../../data/models/workout_history_model.dart';
 import '../../data/services/dev_clock_service.dart';
 import '../../data/services/exercise_log_service.dart';
+import '../../data/services/onboarding_service.dart';
 import '../../data/services/progress_service.dart';
 import '../../data/services/skill_track_service.dart';
 import '../../data/services/training_program_service.dart';
@@ -42,6 +43,11 @@ class SkillWheelBundle {
   /// can move it. Insights counts its weeks and periods back from here.
   final DateTime now;
 
+  /// Whether the user answered Female in onboarding — Insights draws the
+  /// muscle map on the female figure. Any other answer, none, or a failed
+  /// read keeps the male one.
+  final bool femaleFigure;
+
   const SkillWheelBundle({
     required this.progressMap,
     required this.progressEntries,
@@ -53,6 +59,7 @@ class SkillWheelBundle {
     this.stepStats = const {},
     required this.performance,
     required this.now,
+    this.femaleFigure = false,
   });
 
   bool get hasProgram => logicSnapshot != null;
@@ -137,8 +144,11 @@ Future<SkillWheelBundle> loadSkillWheelBundle(String userId) async {
         .fetchAll(userId)
         .catchError((Object _) => const <SkillTrack>[]),
     devClockService.loadOffset(),
+    // Best-effort: the figure is a drawing choice, never a reason to fail.
+    OnboardingService().fetchGender(userId).catchError((Object _) => null),
   ]);
   final skillTracks = results[3] as List<SkillTrack>;
+  final femaleFigure = results[5] == 'f';
 
   final progress = results[0] as List<ExerciseProgress>;
   final progressEntries = {
@@ -187,6 +197,7 @@ Future<SkillWheelBundle> loadSkillWheelBundle(String userId) async {
     ),
     performance: derived?.performance,
     now: devClockService.now(),
+    femaleFigure: femaleFigure,
   );
 }
 

@@ -297,6 +297,11 @@ class _ProgramBalanceViewState extends State<ProgramBalanceView> {
       ..showSnackBar(
         SnackBar(
           content: Text(change.message),
+          // Flutter keeps a snackbar with an action up until it is
+          // dismissed; this one is a passing note, with Undo for as long
+          // as it shows.
+          persist: false,
+          duration: Duration(milliseconds: undo == null ? 2500 : 4000),
           action: undo == null
               ? null
               : SnackBarAction(

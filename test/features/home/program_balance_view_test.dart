@@ -544,6 +544,42 @@ void main() {
       expect(undone, 1);
     });
 
+    testWidgets('the Undo toast leaves on its own', (tester) async {
+      tester.view.physicalSize = const Size(393, 852) * 3;
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+
+      final balance = _mixedBalance();
+      final actions = ProgramBalanceActions(
+        read: () => balance,
+        treeOffer: (_) => null,
+        addTree: (_) async => null,
+        addAccessory: (_) async => BalanceChange(
+          message: 'Added',
+          undo: () async {},
+        ),
+        removeExercise: (_, __) async => null,
+        changeSplit: (_) async {},
+        changeFrequency: (_) async {},
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ProgramBalanceView(balance: balance, actions: actions),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await _unfold(tester, 'Hinge');
+      await tester.ensureVisible(find.text('Add an accessory'));
+      await tester.tap(find.text('Add an accessory'));
+      await tester.pumpAndSettle();
+      expect(find.text('Undo'), findsOneWidget);
+
+      await tester.pump(const Duration(seconds: 4));
+      await tester.pumpAndSettle();
+      expect(find.text('Undo'), findsNothing);
+    });
+
     testWidgets('fits a 320pt screen with large text', (tester) async {
       final balance = ProgramBalance.compute(
         programType: TrainingProgramType.pushPull,

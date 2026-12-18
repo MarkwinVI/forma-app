@@ -527,8 +527,8 @@ class _ProgramOverviewViewState extends State<ProgramOverviewView> {
       sessions.map(programWorkoutDayName).join(' and ');
 
   /// The first tree that would train [movement] and is the user's to start:
-  /// not running, not locked, and doable with their equipment. A paused
-  /// tree resumes on the branch it was left on.
+  /// not running and not locked. A paused tree resumes on the branch and
+  /// step it was left on.
   BalanceTreeOffer? _treeOffer(ExerciseCategory movement) {
     final sessions = _sessionsFor(movement);
     if (sessions.isEmpty) return null;
@@ -546,10 +546,9 @@ class _ProgramOverviewViewState extends State<ProgramOverviewView> {
       }
       if (track?.included ?? false) continue;
 
+      // Equipment never withholds a tree: every tree opens on steps that
+      // need none, and a paused one goes back to where it was left.
       final branchId = track?.branchId ?? category.defaultTrainingPathId;
-      if (!ProgramStartPlanner.canTrainBranch(_equipment, category, branchId)) {
-        continue;
-      }
       final start = ProgramSessionPlan.currentExerciseForPath(
         skillCategoryId: category.id,
         branchId: branchId,

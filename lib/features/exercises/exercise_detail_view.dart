@@ -604,18 +604,6 @@ class _ExerciseTrendsTabState extends State<ExerciseTrendsTab> {
             formatValue: _formatValue,
             repaintKey: _metric,
           ),
-        if (series.isNotEmpty)
-          // The scrub is invisible until it happens; one mono line says it
-          // exists.
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: ExcludeSemantics(
-              child: Text(
-                'Hold and drag to read a session'.toUpperCase(),
-                style: monoStyle(size: 10, letterSpacing: 1.2),
-              ),
-            ),
-          ),
         const SizedBox(height: 16),
         SegmentedTabs(
           labels: metrics.map((metric) => metric.label).toList(),

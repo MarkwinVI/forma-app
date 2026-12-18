@@ -58,6 +58,9 @@ class SkillWheelScreen extends StatefulWidget {
   /// Saved workouts, for the sheet's Activity and Muscles worked sections.
   final List<PastWorkout> workouts;
 
+  /// Draws the sheet's muscle map on the female figure.
+  final bool femaleFigure;
+
   /// The app's idea of now (the dev clock can move it); the wall clock when
   /// left out.
   final DateTime? now;
@@ -128,6 +131,7 @@ class SkillWheelScreen extends StatefulWidget {
     this.treeLocks = const {},
     this.performance,
     this.workouts = const [],
+    this.femaleFigure = false,
     this.now,
     this.editable = false,
     this.startEditing = false,
@@ -895,6 +899,7 @@ class _SkillWheelScreenState extends State<SkillWheelScreen> {
                             child: InsightsPanel(
                               overview: widget.performance!,
                               workouts: widget.workouts,
+                              femaleFigure: widget.femaleFigure,
                               now: widget.now ?? _openedAt,
                               controller: scrollController,
                               bottomInset: bottomInset,

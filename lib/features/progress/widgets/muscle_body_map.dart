@@ -65,13 +65,17 @@ enum BodySide { front, back }
 
 /// One side of the body with each muscle group filled by its level.
 ///
-/// The drawing is muscle_mapper's minimal male figure. The package's own
+/// The drawing is muscle_mapper's minimal figure, male or female (the two
+/// share a canvas and their regions). The package's own
 /// widget stacks a flat tinted layer per muscle, which loses the lines
 /// between neighbours, so the SVG is recoloured here instead: every region
 /// gets its level's fill and a stroke in the panel colour that reads as a
 /// gap.
 class MuscleBodyMap extends StatefulWidget {
   final BodySide side;
+
+  /// The female figure instead of the male one.
+  final bool female;
 
   /// Level 0–4 per group; a group left out is level 0.
   final Map<InsightMuscle, int> levels;
@@ -82,6 +86,7 @@ class MuscleBodyMap extends StatefulWidget {
   const MuscleBodyMap({
     super.key,
     required this.side,
+    this.female = false,
     required this.levels,
     this.background = AppColors.surface,
   });
@@ -95,9 +100,11 @@ class MuscleBodyMap extends StatefulWidget {
 
 class _MuscleBodyMapState extends State<MuscleBodyMap> {
   /// The raw drawings, kept once read so the second visit paints at once.
-  static final _sources = <BodySide, String>{};
+  static final _sources = <String, String>{};
 
-  late String? _source = _sources[widget.side];
+  late String? _source = _sources[_asset];
+
+  String get _asset => muscleBodyAsset(widget.side, female: widget.female);
 
   /// The coloured drawing, rebuilt only when the levels change: a rebuild
   /// of the sheet for any other reason hands flutter_svg the same string,
@@ -113,8 +120,8 @@ class _MuscleBodyMapState extends State<MuscleBodyMap> {
   @override
   void didUpdateWidget(covariant MuscleBodyMap oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.side != widget.side) {
-      _source = _sources[widget.side];
+    if (oldWidget.side != widget.side || oldWidget.female != widget.female) {
+      _source = _sources[_asset];
       _colored = null;
       if (_source == null) _load();
     } else if (!mapEquals(oldWidget.levels, widget.levels) ||
@@ -124,15 +131,11 @@ class _MuscleBodyMapState extends State<MuscleBodyMap> {
   }
 
   Future<void> _load() async {
-    final side = widget.side;
-    final view = side == BodySide.front ? 'front' : 'back';
+    final asset = _asset;
     try {
-      final source = await rootBundle.loadString(
-        'packages/muscle_mapper/lib/src/assets/minimal/'
-        'male_${view}_muscle_anatomy.svg',
-      );
-      _sources[side] = source;
-      if (mounted && widget.side == side) setState(() => _source = source);
+      final source = await rootBundle.loadString(asset);
+      _sources[asset] = source;
+      if (mounted && _asset == asset) setState(() => _source = source);
     } catch (_) {
       // A missing drawing leaves the box empty; the table under it still
       // says everything the figure would.
@@ -153,6 +156,16 @@ class _MuscleBodyMapState extends State<MuscleBodyMap> {
       excludeFromSemantics: true,
     );
   }
+}
+
+/// Where muscle_mapper keeps the drawing of one [side] of a figure. The
+/// package names its female files "muscles", its male ones "muscle".
+@visibleForTesting
+String muscleBodyAsset(BodySide side, {required bool female}) {
+  final view = side == BodySide.front ? 'front' : 'back';
+  return 'packages/muscle_mapper/lib/src/assets/minimal/'
+      '${female ? 'female_${view}_muscles' : 'male_${view}_muscle'}'
+      '_anatomy.svg';
 }
 
 /// [svg] with every region filled for its group's level. Shapes outside any

@@ -70,7 +70,7 @@ class WeekHeader extends StatelessWidget {
                 ),
               ),
               child: const Text(
-                'Edit schedule',
+                'Schedule',
                 maxLines: 1,
                 style: TextStyle(
                   fontSize: 13.5,
