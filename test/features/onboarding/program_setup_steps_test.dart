@@ -197,10 +197,17 @@ void main() {
     expect(result!.toMap()['equipment'], 'some');
     expect(result!.toMap()['equipment_items'], ['dumbbells', 'barbell']);
 
+    // The decisions play out, then stand as a list; Continue is the only
+    // way on.
+    expect(find.text('Your program is ready'), findsOneWidget);
+    expect(find.text('Full-body training, 3 days a week'), findsOneWidget);
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
+
     // The ready screen: the map, the trial, and "Not now" out of the
     // wizard. Without a program on file there is no wheel to draw, but the
     // page and its choice still stand.
-    expect(find.text('Your training program is ready'), findsOneWidget);
+    expect(find.text('See yourself get stronger'), findsOneWidget);
     expect(find.textContaining('free trial'), findsWidgets);
     await tester.tap(find.text('Not now'));
     await tester.pumpAndSettle();

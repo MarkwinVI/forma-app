@@ -18,6 +18,7 @@ import '../../data/services/membership_service.dart';
 import '../../data/services/meta_ads_service.dart';
 import '../home/program_ready_view.dart';
 import '../progress/skill_wheel_bundle.dart';
+import 'program_building_view.dart';
 import 'program_setup_steps.dart';
 
 /// Post-signup onboarding, one flow from the pitch to a built program: what
@@ -25,8 +26,9 @@ import 'program_setup_steps.dart';
 /// that levels up, the data loop that eases you back) → archetype radar →
 /// about you → the tracking
 /// ask (iOS, once, for the ad campaigns) → the program
-/// questions (schedule, equipment, bodyweight, starting strength) → the map
-/// the answers drew, and the membership choice. Everything is written when
+/// questions (schedule, equipment, bodyweight, starting strength) → the
+/// decisions behind the program, shown while it is saved → the map the
+/// answers drew, and the membership choice. Everything is written when
 /// the program is built: the profile to `user_onboarding_profiles`, the
 /// program through the host's save.
 
@@ -316,12 +318,20 @@ class _OnboardingViewState extends State<OnboardingView> {
   /// again.
   bool _askingTracking = false;
 
-  /// Set once everything is written: the flow ends on the map the answers
-  /// drew and the membership choice.
+  /// The answers being built into a program, while the loading screen — and
+  /// the summary it ends on — is up. Null before, and again when the save
+  /// fails and the flow returns to the last question.
+  ProgramSetupResult? _building;
+
+  /// Everything is written and [_readyBundle] is final.
+  bool _saved = false;
+
+  /// Past the summary: the flow ends on the map the answers drew and the
+  /// membership choice.
   bool _ready = false;
 
-  /// The map for the ready screen, fetched while the button still says it
-  /// is building — so the screen arrives whole rather than behind a wait.
+  /// The map for the loading screen's last scene and the ready screen. It
+  /// stays null when the load failed.
   SkillWheelBundle? _readyBundle;
 
   _Step get _step => _steps[_index];
@@ -435,7 +445,11 @@ class _OnboardingViewState extends State<OnboardingView> {
   Future<void> _finish() async {
     if (_saving) return;
 
-    setState(() => _saving = true);
+    final program = widget.askProgram ? _setup.result() : null;
+    setState(() {
+      _saving = true;
+      _building = program;
+    });
     try {
       await widget.onSave(
         !widget.askProfile
@@ -459,7 +473,7 @@ class _OnboardingViewState extends State<OnboardingView> {
                     : null,
                 completedAt: DateTime.now().toUtc(),
               ),
-        widget.askProgram ? _setup.result() : null,
+        program,
       );
       if (!widget.askProgram) {
         widget.onFinished();
@@ -468,12 +482,13 @@ class _OnboardingViewState extends State<OnboardingView> {
       final bundle = await _loadReadyBundle();
       if (!mounted) return;
       setState(() {
-        _ready = true;
+        _saved = true;
         _readyBundle = bundle;
       });
     } catch (error, stackTrace) {
       debugPrint('Onboarding save failed: $error\n$stackTrace');
       if (!mounted) return;
+      setState(() => _building = null);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
@@ -520,7 +535,7 @@ class _OnboardingViewState extends State<OnboardingView> {
     if (question == null) return _isLast && _saving ? 'Saving…' : 'Continue';
     if (_setup.showingDipTip) return 'Got it';
     if (!_setup.answered(question)) return _setup.holdLabel(question);
-    if (_isLast) return _saving ? 'Building your program…' : 'Build my program';
+    if (_isLast) return 'Build my program';
     return 'Continue';
   }
 
@@ -542,6 +557,16 @@ class _OnboardingViewState extends State<OnboardingView> {
         service: MembershipService.instance,
         bundle: _readyBundle,
         onDone: widget.onFinished,
+      );
+    }
+    final building = _building;
+    if (building != null) {
+      return ProgramBuildingView(
+        result: building,
+        female: _gender == 'f',
+        saved: _saved,
+        bundle: _readyBundle,
+        onContinue: () => setState(() => _ready = true),
       );
     }
 

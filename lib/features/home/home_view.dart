@@ -18,12 +18,15 @@ import '../../data/services/exercise_log_service.dart';
 import '../../data/services/progress_service.dart';
 import '../../data/services/progression_event_service.dart';
 import '../../data/services/skill_track_service.dart';
+import '../../data/services/train_tips_service.dart';
 import '../../data/services/training_program_service.dart';
 import '../../data/services/training_program_store_service.dart';
 import '../../data/services/training_schedule_service.dart';
 import '../exercises/exercise_detail_view.dart';
+import '../membership/membership_scope.dart';
 import 'home_dashboard_metrics.dart';
 import 'live_workout_view.dart';
+import 'program_workout_editor_view.dart';
 import 'quick_session_intro_view.dart';
 import 'quick_sessions.dart';
 import 'quick_sessions_view.dart';
@@ -60,6 +63,7 @@ class _HomeViewState extends State<HomeView> with WidgetsBindingObserver {
   final _trainingProgramService = TrainingProgramService();
   final _trainingProgramStoreService = TrainingProgramStoreService();
   final _scheduleReorderStore = ScheduleReorderStore();
+  final _trainTipsService = TrainTipsService();
 
   /// The next days as the user rearranged them in the schedule, when they
   /// have; read only while it still holds — see [ScheduleReorder.holds].
@@ -69,6 +73,10 @@ class _HomeViewState extends State<HomeView> with WidgetsBindingObserver {
   final _progressionEventService = ProgressionEventService();
 
   bool _loading = true;
+
+  /// The tip a new program is on; null once they are read, and on an
+  /// account that was not set up on this device.
+  TrainTip? _tip;
   Map<String, ExerciseStatus> _progressMap = {};
   Map<String, ExerciseProgress> _progressEntries = {};
   List<PastWorkout> _pastWorkouts = const [];
@@ -164,6 +172,13 @@ class _HomeViewState extends State<HomeView> with WidgetsBindingObserver {
         debugPrint('Failed to load the schedule order: $error\n$stackTrace');
       }
 
+      TrainTip? tip;
+      try {
+        tip = await _trainTipsService.current(userId);
+      } catch (error, stackTrace) {
+        debugPrint('Failed to load the Train tip: $error\n$stackTrace');
+      }
+
       // Which of today's exercises are freshly levelled up. Best effort: a
       // failed lookup just means no tags this time round.
       var rowTags = const <String, TodayRowTag>{};
@@ -207,6 +222,7 @@ class _HomeViewState extends State<HomeView> with WidgetsBindingObserver {
         _logicSnapshot = logic;
         _pastWorkouts = pastWorkouts;
         _scheduleReorder = scheduleReorder;
+        _tip = tip;
         _rowTags = rowTags;
         _skillTracks = skillTracks;
         _loading = false;
@@ -441,6 +457,73 @@ class _HomeViewState extends State<HomeView> with WidgetsBindingObserver {
     return null;
   }
 
+  /// The tips point at the exercises and at Edit, so they wait for the
+  /// lock dock to be gone: under it the page is dimmed and inert.
+  TrainTip? _visibleTip(BuildContext context) {
+    final membership = MembershipScope.maybeOf(context);
+    return membership == null || membership.locked ? null : _tip;
+  }
+
+  void _onTipRead(TrainTip tip) {
+    setState(() => _tip = TrainTipsService.after(tip));
+    final userId = AuthService().currentUser?.id;
+    if (userId == null) return;
+    _trainTipsService.advance(userId, tip).catchError((Object error) {
+      debugPrint('Failed to keep the Train tip: $error');
+      return null;
+    });
+  }
+
+  /// The user opened Edit or started the workout with a tip still up: they
+  /// are past needing them, so the tips do not come back.
+  void _endTips() {
+    if (_tip == null) return;
+    setState(() => _tip = null);
+    final userId = AuthService().currentUser?.id;
+    if (userId == null) return;
+    _trainTipsService.finish(userId).catchError((Object error) {
+      debugPrint('Failed to end the Train tips: $error');
+    });
+  }
+
+  /// The day's own editor, the one the Program tab opens: every edit saves
+  /// itself, and the day is read again on the way back.
+  Future<void> _openWorkoutEditor(TrainingSessionType sessionType) async {
+    final userId = AuthService().currentUser?.id;
+    final logic = _logicSnapshot;
+    if (userId == null || logic == null) return;
+    _endTips();
+    AnalyticsService.capture('train_edit_opened', properties: {
+      'session_type': sessionType.dbValue,
+    });
+    final branchSelections = {
+      ..._trainingProgramService.defaultBranchSelections(),
+      ...logic.branchSelections,
+      ..._trainingProgramService.laneSelectionsFromTracks(_skillTracks),
+    };
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => ProgramWorkoutEditorView(
+          sessionType: sessionType,
+          programType: logic.program.programType,
+          branchSelections: branchSelections,
+          progressMap: _progressMap,
+          sessionItemsConfig: _sessionItemsConfigFor(logic.program),
+          equipment: programEquipment(logic.program.variationRules),
+          skillTracks: _skillTracks,
+          onSave: (config) => _trainingProgramStoreService.updateProgramLogic(
+            userId: userId,
+            programType: logic.program.programType,
+            branchSelections: branchSelections,
+            repGoalProfile: logic.repGoalProfile,
+            sessionItemsConfig: config,
+          ),
+        ),
+      ),
+    );
+    if (mounted) await _loadHomeData();
+  }
+
   Future<void> _startWorkout(DailyTrainingRecommendation recommendation) async {
     final openedAt = _devClockService.now();
     // SessionOverviewView is stateless, so its screen view is captured here;
@@ -658,6 +741,7 @@ class _HomeViewState extends State<HomeView> with WidgetsBindingObserver {
       );
     }
 
+    final tip = _visibleTip(context);
     return TrainDayPage(
       body: TrainDayWorkout(
         title: nextTitle,
@@ -669,10 +753,16 @@ class _HomeViewState extends State<HomeView> with WidgetsBindingObserver {
           exerciseId: row.exerciseId,
           name: row.name,
         )),
+        onEdit: () => _openWorkoutEditor(snapshot.recommendation.sessionType),
+        tip: tip,
+        onTipRead: _onTipRead,
       ),
       action: TrainDayButton(
         label: 'Start',
-        onTap: () => _startWorkout(snapshot.recommendation),
+        onTap: () {
+          if (tip != null) _endTips();
+          _startWorkout(snapshot.recommendation);
+        },
       ),
     );
   }

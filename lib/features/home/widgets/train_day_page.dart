@@ -1,7 +1,10 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/polished.dart';
+import '../../../data/services/train_tips_service.dart';
 import 'today_workout_card.dart';
 import 'workout_done_burst.dart';
 
@@ -51,28 +54,47 @@ class TrainDayWorkout extends StatelessWidget {
   /// Opens a row's exercise. Rows with no exercise behind them stay words.
   final ValueChanged<TodayWorkoutRow>? onRowTap;
 
+  /// Opens the workout's editor, from the pill beside its name.
+  final VoidCallback? onEdit;
+
+  /// The tip standing between the name and the list, and what its button
+  /// does. Null once both have been read.
+  final TrainTip? tip;
+  final ValueChanged<TrainTip>? onTipRead;
+
   const TrainDayWorkout({
     super.key,
     required this.title,
     required this.meta,
     required this.rows,
     this.onRowTap,
+    this.onEdit,
+    this.tip,
+    this.onTipRead,
   });
 
   @override
   Widget build(BuildContext context) {
+    final tip = this.tip;
     return ListView(
       padding: EdgeInsets.zero,
       children: [
-        Text(
-          title,
-          style: const TextStyle(
-            fontSize: 44,
-            fontWeight: FontWeight.w800,
-            color: AppColors.textPrimary,
-            letterSpacing: -1.3,
-            height: 1.02,
-          ),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                title,
+                style: const TextStyle(
+                  fontSize: 44,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.textPrimary,
+                  letterSpacing: -1.3,
+                  height: 1.02,
+                ),
+              ),
+            ),
+            if (onEdit != null) _EditPill(onTap: onEdit!),
+          ],
         ),
         const SizedBox(height: 8),
         Text(
@@ -84,6 +106,23 @@ class TrainDayWorkout extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 16),
+        AnimatedSize(
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 250),
+          curve: Curves.easeOutCubic,
+          alignment: Alignment.topCenter,
+          child: tip == null
+              ? const SizedBox(width: double.infinity)
+              : Padding(
+                  padding: const EdgeInsets.only(bottom: 16),
+                  child: TrainTipCard(
+                    key: ValueKey(tip),
+                    tip: tip,
+                    onRead: () => onTipRead?.call(tip),
+                  ),
+                ),
+        ),
         const Divider(height: 1, thickness: 1, color: AppColors.divider),
         for (final row in rows) _row(row),
       ],
@@ -152,6 +191,145 @@ class TrainDayWorkout extends StatelessWidget {
     );
     if (!opens) return content;
     return Pressable(onTap: () => onRowTap!(row), child: content);
+  }
+}
+
+/// "Edit", drawn like the week's Schedule pill above it.
+class _EditPill extends StatelessWidget {
+  final VoidCallback onTap;
+
+  const _EditPill({required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return Pressable(
+      onTap: onTap,
+      semanticLabel: 'Edit workout',
+      child: Container(
+        // A 44pt touch target around the pill.
+        constraints: const BoxConstraints(minHeight: 44),
+        padding: const EdgeInsets.only(left: 12),
+        alignment: Alignment.center,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 34),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: 0.08),
+            borderRadius: BorderRadius.circular(99),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.06)),
+          ),
+          child: const Text(
+            'Edit',
+            maxLines: 1,
+            style: TextStyle(
+              fontSize: 13.5,
+              fontWeight: FontWeight.w700,
+              letterSpacing: -0.15,
+              color: AppColors.textPrimary,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// One of the two tips a new program explains itself with: the first
+/// points down at the exercises, the second up at Edit.
+class TrainTipCard extends StatelessWidget {
+  final TrainTip tip;
+  final VoidCallback onRead;
+
+  const TrainTipCard({super.key, required this.tip, required this.onRead});
+
+  @override
+  Widget build(BuildContext context) {
+    final why = tip == TrainTip.why;
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Positioned(
+          left: why ? 24 : null,
+          right: why ? null : 22,
+          top: why ? null : -6,
+          bottom: why ? -6 : null,
+          child: Transform.rotate(
+            angle: math.pi / 4,
+            child: Container(
+              width: 14,
+              height: 14,
+              decoration: BoxDecoration(
+                color: AppColors.surface2,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+          ),
+        ),
+        Container(
+          padding: const EdgeInsets.fromLTRB(16, 12, 8, 13),
+          decoration: BoxDecoration(
+            color: AppColors.surface2,
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (why) ...[
+                      const Text(
+                        'Why these exercises?',
+                        style: TextStyle(
+                          fontSize: 15.5,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: -0.2,
+                          height: 1.3,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                    ],
+                    Text(
+                      why
+                          ? 'Each exercise was chosen to match your strength, '
+                              'available equipment and training goals.'
+                          : 'Want something different? Edit lets you add, '
+                              'remove or reorder exercises.',
+                      style: TextStyle(
+                        fontSize: 14,
+                        height: 1.4,
+                        color: AppColors.textPrimary
+                            .withValues(alpha: why ? 0.84 : 1),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Pressable(
+                onTap: onRead,
+                semanticLabel: why ? 'Next' : 'Got it',
+                child: Container(
+                  constraints:
+                      const BoxConstraints(minWidth: 60, minHeight: 44),
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  alignment: Alignment.center,
+                  child: Text(
+                    why ? 'Next' : 'Got it',
+                    style: const TextStyle(
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
   }
 }
 

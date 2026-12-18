@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:forma_app/data/services/train_tips_service.dart';
 import 'package:forma_app/features/home/widgets/rest_day_view.dart';
 import 'package:forma_app/features/home/widgets/today_workout_card.dart';
 import 'package:forma_app/features/home/widgets/train_day_page.dart';
@@ -41,6 +42,39 @@ void main() {
       changeDir: 0,
     ),
   ];
+
+  testWidgets('Edit sits by the name; the tips come one after the other',
+      (tester) async {
+    var edits = 0;
+    TrainTip? tip = TrainTip.why;
+    await pump(
+      tester,
+      StatefulBuilder(
+        builder: (context, setState) => TrainDayPage(
+          body: TrainDayWorkout(
+            title: 'Full Body',
+            meta: 'Tuesday, 2 exercises',
+            rows: rows,
+            onEdit: () => edits++,
+            tip: tip,
+            onTipRead: (read) =>
+                setState(() => tip = TrainTipsService.after(read)),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Edit'));
+    expect(edits, 1);
+    expect(find.text('Why these exercises?'), findsOneWidget);
+    await tester.tap(find.text('Next'));
+    await tester.pumpAndSettle();
+    expect(find.text('Why these exercises?'), findsNothing);
+    expect(find.textContaining('Want something different?'), findsOneWidget);
+    await tester.tap(find.text('Got it'));
+    await tester.pumpAndSettle();
+    expect(find.byType(TrainTipCard), findsNothing);
+  });
 
   testWidgets('a workout lists every exercise and starts from the bottom',
       (tester) async {

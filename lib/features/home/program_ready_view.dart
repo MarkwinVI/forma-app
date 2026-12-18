@@ -29,8 +29,8 @@ class ProgramReadyView extends StatefulWidget {
   /// Leaves onboarding — after "Not now", or once a purchase has landed.
   final VoidCallback onDone;
 
-  /// The wheel data, loaded by onboarding while its button still says it
-  /// is working, so this screen draws complete on its first frame. Null
+  /// The wheel data, loaded by onboarding behind its loading screen, so
+  /// this screen draws complete on its first frame. Null
   /// when the load failed: the page and its choice stand without the map.
   final SkillWheelBundle? bundle;
 
@@ -167,7 +167,7 @@ class _ProgramReadyViewState extends State<ProgramReadyView>
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Text(
-                      'Your training program is ready',
+                      'See yourself get stronger',
                       style: TextStyle(
                         fontSize: 34,
                         fontWeight: FontWeight.w800,
@@ -178,10 +178,10 @@ class _ProgramReadyViewState extends State<ProgramReadyView>
                     ),
                     SizedBox(height: 10),
                     Text(
-                      'Every dot is an exercise. Master one and the next '
-                      'unlocks.',
+                      'Track your progress on the skill tree and unlock '
+                      'more challenging exercises as you level up.',
                       style: TextStyle(
-                        fontSize: 15.5,
+                        fontSize: 15,
                         color: AppColors.textSecondary,
                         height: 1.45,
                       ),
@@ -209,21 +209,25 @@ class _ProgramReadyViewState extends State<ProgramReadyView>
                               child: Column(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  // The map builds itself in — its own
-                                  // reveal, not the page's fade.
-                                  SkillWheel(
-                                    families: families,
-                                    controller: _wheelController,
-                                    activeCategoryIds: active,
-                                    lockedCategoryIds:
-                                        bundle?.treeLocks.keys.toSet() ??
-                                            const {},
-                                    onChanged: _onWheelChanged,
-                                    revealOnEntry: true,
+                                  // The loading screen has already built
+                                  // this map in front of the user, so here
+                                  // it stands whole and comes in with the
+                                  // page.
+                                  _Reveal(
+                                    animation: _segment(1),
+                                    child: SkillWheel(
+                                      families: families,
+                                      controller: _wheelController,
+                                      activeCategoryIds: active,
+                                      lockedCategoryIds:
+                                          bundle?.treeLocks.keys.toSet() ??
+                                              const {},
+                                      onChanged: _onWheelChanged,
+                                    ),
                                   ),
                                   _Reveal(
                                     animation: _segment(1),
-                                    child: const _Legend(),
+                                    child: _Legend(families: families),
                                   ),
                                 ],
                               ),
@@ -354,12 +358,21 @@ class _ProgramReadyWheelScreen extends StatelessWidget {
   }
 }
 
+/// What the dots mean, in the words the skill tree itself uses for a step.
+/// White dots — a step that could be started — are only named when the map
+/// has any.
 class _Legend extends StatelessWidget {
-  const _Legend();
+  final List<WheelFamily> families;
+
+  const _Legend({required this.families});
 
   @override
   Widget build(BuildContext context) {
-    Widget item(Color color, String label, {Color? border}) => Row(
+    final hasUnlocked = families.any(
+      (family) =>
+          family.flat.any((node) => node.state == WheelNodeState.available),
+    );
+    Widget item(Color color, String label) => Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
@@ -368,7 +381,6 @@ class _Legend extends StatelessWidget {
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 color: color,
-                border: border == null ? null : Border.all(color: border),
               ),
             ),
             const SizedBox(width: 6),
@@ -383,9 +395,11 @@ class _Legend extends StatelessWidget {
         spacing: 18,
         runSpacing: 6,
         children: [
-          item(AppColors.accentPrimary, 'STARTING NOW'),
-          item(AppColors.textPrimary.withValues(alpha: 0.85), 'AVAILABLE'),
-          item(AppColors.surface, 'LOCKED', border: AppColors.surface3),
+          item(AppColors.accentPrimary, 'TRAINING'),
+          item(AppColors.green, 'MASTERED'),
+          if (hasUnlocked)
+            item(AppColors.textPrimary.withValues(alpha: 0.85), 'UNLOCKED'),
+          item(AppColors.surface3, 'LOCKED'),
         ],
       ),
     );

@@ -7,6 +7,7 @@ import '../../core/widgets/tab_reset.dart';
 import '../../data/services/analytics_service.dart';
 import '../../data/services/auth_service.dart';
 import '../../data/services/membership_service.dart';
+import '../../data/services/train_tips_service.dart';
 import '../data/data_view.dart';
 import '../home/home_view.dart';
 import '../membership/membership_gate.dart';
@@ -144,19 +145,30 @@ class _ShellViewState extends State<ShellView> {
     });
   }
 
-  /// The app always opens on Progress. The membership is awaited first, so
+  /// The app opens on Progress — except for a new program that has not been
+  /// explained yet: its first unlocked open is on Train, where the workout
+  /// and its tips are. The membership is awaited first, so
   /// the first frame already knows whether the tab is locked: main() started
   /// the load behind the splash, and it falls back to its cache on its own.
   Future<void> _resolveLandingTab() async {
     final userId = AuthService().currentUser?.id;
+    var landing = _progressTab;
     if (userId != null) {
       try {
         await MembershipService.instance.load(userId);
       } catch (error, stackTrace) {
         debugPrint('Failed to load the membership: $error\n$stackTrace');
       }
+      try {
+        final locked = MembershipService.instance.current?.locked ?? true;
+        if (!locked && await TrainTipsService().current(userId) != null) {
+          landing = _trainTab;
+        }
+      } catch (error, stackTrace) {
+        debugPrint('Failed to load the Train tip: $error\n$stackTrace');
+      }
     }
-    if (mounted) _selectTab(_progressTab);
+    if (mounted) _selectTab(landing);
   }
 
   // Progress, Train and Program sit behind the membership gate: without a

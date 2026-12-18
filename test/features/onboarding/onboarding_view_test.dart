@@ -257,8 +257,64 @@ void main() {
     expect(savedProfile!.motivationOther, 'A friend trains with it');
     expect(savedProgram!.daysPerWeek, 3);
     expect(savedProgram!.bodyweightKg, 80);
+    // The decisions behind the program, one at a time; a tap moves on.
+    expect(find.text('Building your program'), findsOneWidget);
+    expect(find.text('Choosing your training split'), findsOneWidget);
+    for (final heading in [
+      'Adapting to your equipment',
+      'Balancing your training',
+    ]) {
+      await tester.tapAt(const Offset(195, 400));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 900));
+      expect(find.text(heading), findsOneWidget);
+    }
+    await tester.tapAt(const Offset(195, 400));
+    await tester.pumpAndSettle();
+    expect(find.text('Your program is ready'), findsOneWidget);
+    expect(find.text('Built for your gym'), findsOneWidget);
     // The flow ends on the map the answers drew.
-    expect(find.text('Your training program is ready'), findsOneWidget);
+    await next(tester, 'Continue');
+    expect(find.text('See yourself get stronger'), findsOneWidget);
+  });
+
+  testWidgets('a failed save returns to the last question, with Retry',
+      (tester) async {
+    var saves = 0;
+    await pumpFlow(
+      tester,
+      askProfile: false,
+      onSave: (_, __) async {
+        saves++;
+        await Future<void>.delayed(const Duration(seconds: 1));
+        if (saves == 1) throw Exception('offline');
+      },
+    );
+    await tester.tap(find.text('3'));
+    await tester.pump();
+    await next(tester, 'Continue');
+    await tester.tap(find.text('Full gym'));
+    await tester.pump();
+    await next(tester, 'Continue');
+    await tester.tap(find.text('8'));
+    await tester.pump();
+    await tester.tap(find.text('0'));
+    await tester.pump();
+    await next(tester, 'Continue');
+    await next(tester, 'Build my program');
+    expect(find.text('Building your program'), findsOneWidget);
+
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pump(const Duration(milliseconds: 900));
+    expect(find.text('Where are you starting?'), findsOneWidget);
+    expect(find.text('Building your program'), findsNothing);
+
+    await tester.tap(find.text('Retry'));
+    await tester.pump();
+    expect(find.text('Building your program'), findsOneWidget);
+    await tester.pumpAndSettle();
+    expect(find.text('Your program is ready'), findsOneWidget);
+    expect(saves, 2);
   });
 
   testWidgets(

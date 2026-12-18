@@ -74,6 +74,9 @@ flutter:
   # equipment picker, one per EquipmentItem.
   assets:
     - assets/equipment/
+    # The body figures for each training split, on the loading screen that
+    # ends setup. Simplified from muscle_mapper's drawings (MIT).
+    - assets/splits/
     # The photos behind the Train tab's quick sessions.
     - assets/quick_sessions/
     # The clips the session player loops while a move runs, one per move.

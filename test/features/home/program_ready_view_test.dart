@@ -120,14 +120,26 @@ void main() {
   testWidgets('draws the map, centred under its title, and nothing else',
       (tester) async {
     await pump(tester, service: await service(), onDone: () {});
+    // The test font is a wide square, so the copy wraps far more than on a
+    // phone: give the page the room that takes from the map.
+    tester.view.physicalSize = const Size(393 * 3, 1000 * 3);
+    await tester.pumpAndSettle();
 
-    expect(find.text('Your training program is ready'), findsOneWidget);
+    expect(find.text('See yourself get stronger'), findsOneWidget);
     expect(
-      find.text('Every dot is an exercise. Master one and the next unlocks.'),
+      find.text(
+        'Track your progress on the skill tree and unlock more challenging '
+        'exercises as you level up.',
+      ),
       findsOneWidget,
     );
     expect(find.textContaining('days a week'), findsNothing);
-    expect(find.text('AVAILABLE'), findsOneWidget);
+    // The legend uses the skill tree's own words, and leaves out the state
+    // this map has none of.
+    expect(find.text('TRAINING'), findsOneWidget);
+    expect(find.text('MASTERED'), findsOneWidget);
+    expect(find.text('LOCKED'), findsOneWidget);
+    expect(find.text('UNLOCKED'), findsNothing);
     expect(find.text('UP NEXT'), findsNothing);
     expect(find.byType(SkillWheel), findsOneWidget);
 
@@ -154,42 +166,27 @@ void main() {
     expect(find.text('Not now'), findsOneWidget);
   });
 
-  testWidgets('the map builds itself in on arrival, then stands whole',
-      (tester) async {
+  testWidgets('the map stands whole from the first frame', (tester) async {
+    // The loading screen before it has already drawn the map in.
     tester.view.physicalSize = const Size(393 * 3, 852 * 3);
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
-    final s = await service();
-
-    SkillWheelController wheel() =>
-        tester.widget<SkillWheel>(find.byType(SkillWheel)).controller!;
-
     await tester.pumpWidget(MaterialApp(
-      home: ProgramReadyView(service: s, onDone: () {}, bundle: _bundle()),
-    ));
-    await tester.pump();
-    // Still building: the reveal runs for two and a half seconds from the
-    // first frame.
-    expect(wheel().showsWholeOverview, isFalse);
-    await tester.pump(const Duration(milliseconds: 2300));
-    expect(wheel().showsWholeOverview, isFalse);
-    await tester.pump(const Duration(milliseconds: 300));
-    expect(wheel().showsWholeOverview, isTrue);
-
-    // Under Reduce Motion the map simply stands whole.
-    await tester.pumpWidget(MaterialApp(
-      home: MediaQuery(
-        data: const MediaQueryData(disableAnimations: true),
-        child: ProgramReadyView(
-          key: UniqueKey(),
-          service: s,
-          onDone: () {},
-          bundle: _bundle(),
-        ),
+      home: ProgramReadyView(
+        service: await service(),
+        onDone: () {},
+        bundle: _bundle(),
       ),
     ));
     await tester.pump();
-    expect(wheel().showsWholeOverview, isTrue);
+    expect(
+      tester
+          .widget<SkillWheel>(find.byType(SkillWheel))
+          .controller!
+          .showsWholeOverview,
+      isTrue,
+    );
+    await tester.pumpAndSettle();
   });
 
   testWidgets('"Not now" leaves the wizard', (tester) async {
@@ -245,14 +242,14 @@ void main() {
     // — the tree names fading back in — would greet the user, on their
     // return, as a map not yet whole.
     expect(readyWheel().showsWholeOverview, isTrue);
-    expect(find.text('Your training program is ready'), findsNothing);
+    expect(find.text('See yourself get stronger'), findsNothing);
 
     // Backing out of the tree lands straight on the ready view — no wheel
     // overview in between.
     await tester.tap(find.bySemanticsLabel('Back').first);
     await settle();
     expect(find.byType(SkillWheelScreen), findsNothing);
-    expect(find.text('Your training program is ready'), findsOneWidget);
+    expect(find.text('See yourself get stronger'), findsOneWidget);
     expect(find.text('Not now'), findsOneWidget);
     // The map is whole again — every tree on the overview, not the one that
     // was opened, still zoomed in.

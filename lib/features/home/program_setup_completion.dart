@@ -1,9 +1,12 @@
+import 'package:flutter/foundation.dart' show debugPrint;
+
 import '../../data/models/equipment_model.dart';
 import '../../data/models/skill_track_model.dart';
 import '../../data/models/training_program_model.dart';
 import '../../data/services/analytics_service.dart';
 import '../../data/services/dev_clock_service.dart';
 import '../../data/services/program_start_service.dart';
+import '../../data/services/train_tips_service.dart';
 import '../../data/services/training_program_service.dart';
 import '../../data/services/training_program_store_service.dart';
 import '../../data/services/training_schedule_service.dart';
@@ -81,6 +84,15 @@ Future<void> completeProgramSetup({
     userId: userId,
     plan: plan,
   );
+
+  // The Train tab explains a new program once, when it is first opened.
+  // The program is written by now: a device that cannot keep the tips costs
+  // them, not the setup.
+  try {
+    await TrainTipsService().begin(userId);
+  } catch (error, stackTrace) {
+    debugPrint('Failed to start the Train tips: $error\n$stackTrace');
+  }
 
   // Onboarding's ready screen shows this map, and the app opens on Progress
   // after it. Start the load now so both draw the new program at once.
