@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 
@@ -21,6 +22,7 @@ import '../../data/services/skill_track_service.dart';
 import '../../data/services/training_program_service.dart';
 import '../exercises/exercise_detail_view.dart';
 import '../exercises/exercise_picker_view.dart';
+import '../progress/widgets/skill_tree_confirm.dart';
 import 'add_progression_view.dart';
 import 'program_day_items.dart';
 import 'program_skill_wheel_view.dart';
@@ -82,6 +84,28 @@ class _ProgramWorkoutEditorViewState extends State<ProgramWorkoutEditorView> {
   /// writes whatever the list is by the time its turn comes.
   Future<void> _saveChain = Future.value();
   bool _saving = false;
+
+  /// Whether the list on screen differs from the one last written: a save
+  /// is on its way, or the last one failed.
+  bool get _unsaved => _serialized() != _savedSerialized;
+
+  /// Trees paused for a save whose plan then failed to write. Leaving
+  /// without that save resumes them, so the wheel and the plan agree.
+  final _pausedUnsaved = <String>{};
+
+  /// Back was pressed and is being answered; a second press waits its turn.
+  bool _leaving = false;
+
+  /// Back has been waiting on a save long enough to say so.
+  bool _showSaving = false;
+
+  /// How long a save may take before it counts as failed. Without a limit
+  /// a request that hangs would hold Back for as long as it did.
+  static const saveTimeout = Duration(seconds: 10);
+
+  /// How long Back waits before saying it is saving: an ordinary save is
+  /// over before the words would be read.
+  static const _savingNoteDelay = Duration(milliseconds: 500);
 
   /// Live copies of the parent's progress and tracks — re-fetched after the
   /// user edits a progression in its tree, so the day re-reads fresh state.
@@ -151,12 +175,16 @@ class _ProgramWorkoutEditorViewState extends State<ProgramWorkoutEditorView> {
       // training on the wheel does — unless another workout still runs it.
       // Paused first: a plan that then fails to save still reads without
       // the tree, and the retry only has the plan left to write.
-      await _pauseTreesLeft(config);
-      await widget.onSave(config);
+      await () async {
+        await _pauseTreesLeft(config);
+        await widget.onSave(config);
+      }()
+          .timeout(saveTimeout);
       _config = config;
       _captureSaved(before: _savedExerciseIds, after: exerciseIds);
       _savedSerialized = serialized;
       _savedExerciseIds = exerciseIds;
+      _pausedUnsaved.clear();
     } catch (error, stackTrace) {
       debugPrint('Failed to save $_typeName: $error\n$stackTrace');
       if (mounted) {
@@ -205,6 +233,7 @@ class _ProgramWorkoutEditorViewState extends State<ProgramWorkoutEditorView> {
       });
     }
     if (left.isNotEmpty) {
+      _pausedUnsaved.addAll(left);
       _skillTracks = [
         for (final track in _skillTracks)
           left.contains(track.skillCategoryId)
@@ -388,12 +417,82 @@ class _ProgramWorkoutEditorViewState extends State<ProgramWorkoutEditorView> {
   }
 
   /// Back while a save is still on its way: the pop waits for it, so the
-  /// Program tab re-reads a plan that has landed.
+  /// Program tab re-reads a plan that has landed. A save that failed holds
+  /// the page instead: the user tries again, or leaves knowing the edit is
+  /// not kept.
   Future<void> _onPopInvoked(bool didPop, Object? result) async {
-    if (didPop) return;
-    await _saveChain;
-    if (!mounted) return;
-    Navigator.of(context).pop();
+    if (didPop || _leaving) return;
+    _leaving = true;
+    try {
+      await _waitSaying(_saveChain);
+      while (true) {
+        if (!mounted) return;
+        if (!_unsaved) break;
+        ScaffoldMessenger.of(context).hideCurrentSnackBar();
+        final retry = await showSkillTreeConfirm(
+          context,
+          icon: Icons.cloud_off_rounded,
+          caution: true,
+          title: 'Your changes to $_typeName aren’t saved',
+          body: const [
+            TextSpan(
+              text: 'Check your connection and try again, or leave '
+                  'without them.',
+            ),
+          ],
+          confirmLabel: 'Try again',
+          cancelLabel: 'Leave',
+          dismissible: false,
+        );
+        if (!mounted) return;
+        if (!retry) {
+          await _waitSaying(_resumePausedTrees());
+          break;
+        }
+        _edited();
+        await _waitSaying(_saveChain);
+      }
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).hideCurrentSnackBar();
+      Navigator.of(context).pop();
+    } finally {
+      _leaving = false;
+    }
+  }
+
+  /// Waits for [work] with Back held, and says "Saving" beside the chevron
+  /// once the wait is long enough to be noticed.
+  Future<void> _waitSaying(Future<void> work) async {
+    final note = Timer(_savingNoteDelay, () {
+      if (mounted) setState(() => _showSaving = true);
+    });
+    try {
+      await work;
+    } finally {
+      note.cancel();
+      if (mounted && _showSaving) setState(() => _showSaving = false);
+    }
+  }
+
+  /// Leaving without the failed save: the trees it paused go back to
+  /// training, since the plan that is kept still lists their exercises.
+  Future<void> _resumePausedTrees() async {
+    if (_pausedUnsaved.isEmpty) return;
+    AnalyticsService.capture('program_workout_edit_abandoned', properties: {
+      'session_type': widget.sessionType.dbValue,
+    });
+    final userId = AuthService().currentUser?.id;
+    if (userId == null) return;
+    for (final skillCategoryId in _pausedUnsaved.toList()) {
+      try {
+        await SkillTrackService()
+            .setIncluded(userId, skillCategoryId, included: true)
+            .timeout(saveTimeout);
+        _pausedUnsaved.remove(skillCategoryId);
+      } catch (error, stackTrace) {
+        debugPrint('Failed to resume $skillCategoryId: $error\n$stackTrace');
+      }
+    }
   }
 
   /// The back chevron: same wait as the system gesture, via maybePop so
@@ -596,7 +695,7 @@ class _ProgramWorkoutEditorViewState extends State<ProgramWorkoutEditorView> {
     final listBottomPadding = bottomInset + 32;
 
     return PopScope(
-      canPop: !_saving,
+      canPop: !_saving && !_unsaved,
       onPopInvokedWithResult: _onPopInvoked,
       child: Scaffold(
         backgroundColor: AppColors.bg,
@@ -615,22 +714,54 @@ class _ProgramWorkoutEditorViewState extends State<ProgramWorkoutEditorView> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Pressable(
-                          semanticLabel: 'Back',
-                          onTap: _onBack,
-                          child: const Padding(
-                            // 44pt hit area around a 26pt glyph.
-                            padding: EdgeInsets.only(
-                              right: 18,
-                              bottom: 9,
-                              top: 9,
+                        Row(
+                          children: [
+                            Pressable(
+                              semanticLabel: 'Back',
+                              onTap: _onBack,
+                              child: const Padding(
+                                // 44pt hit area around a 26pt glyph.
+                                padding: EdgeInsets.only(
+                                  right: 18,
+                                  bottom: 9,
+                                  top: 9,
+                                ),
+                                child: Icon(
+                                  Icons.chevron_left_rounded,
+                                  size: 26,
+                                  color: AppColors.textSecondary,
+                                ),
+                              ),
                             ),
-                            child: Icon(
-                              Icons.chevron_left_rounded,
-                              size: 26,
-                              color: AppColors.textSecondary,
-                            ),
-                          ),
+                            // Back is waiting on a save: say so, or the
+                            // chevron reads as broken.
+                            if (_showSaving)
+                              Semantics(
+                                liveRegion: true,
+                                child: const Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    SizedBox(
+                                      width: 14,
+                                      height: 14,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: AppColors.textSecondary,
+                                      ),
+                                    ),
+                                    SizedBox(width: 8),
+                                    Text(
+                                      'Saving…',
+                                      style: TextStyle(
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w600,
+                                        color: AppColors.textSecondary,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                          ],
                         ),
                         const SizedBox(height: 1),
                         Text(

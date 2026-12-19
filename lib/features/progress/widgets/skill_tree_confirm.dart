@@ -26,90 +26,101 @@ Future<bool> showSkillTreeConfirm(
   required String title,
   required List<InlineSpan> body,
   required String confirmLabel,
+
+  /// The other button's words, where "Cancel" would not say what it does.
+  String cancelLabel = 'Cancel',
+
+  /// False where both buttons are real choices: then only a button closes
+  /// the popup, not a tap outside it or the back button.
+  bool dismissible = true,
 }) async {
   final confirmed = await showDialog<bool>(
     context: context,
+    barrierDismissible: dismissible,
     barrierColor: Colors.black.withValues(alpha: 0.55),
     builder: (context) {
       final tint = caution ? AppColors.amber : AppColors.accentPrimary;
-      return BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 2, sigmaY: 2),
-        child: Dialog(
-          backgroundColor: Colors.transparent,
-          insetPadding: const EdgeInsets.symmetric(horizontal: 28),
-          child: Container(
-            padding: const EdgeInsets.fromLTRB(20, 22, 20, 16),
-            decoration: BoxDecoration(
-              color: AppColors.surface,
-              borderRadius: BorderRadius.circular(22),
-              border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
-              boxShadow: const [
-                BoxShadow(
-                  color: Color(0x99000000),
-                  offset: Offset(0, 24),
-                  blurRadius: 60,
-                ),
-              ],
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Container(
-                  width: 44,
-                  height: 44,
-                  decoration: BoxDecoration(
-                    color: tint.withValues(alpha: 0.12),
-                    shape: BoxShape.circle,
+      return PopScope(
+        canPop: dismissible,
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 2, sigmaY: 2),
+          child: Dialog(
+            backgroundColor: Colors.transparent,
+            insetPadding: const EdgeInsets.symmetric(horizontal: 28),
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(20, 22, 20, 16),
+              decoration: BoxDecoration(
+                color: AppColors.surface,
+                borderRadius: BorderRadius.circular(22),
+                border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
+                boxShadow: const [
+                  BoxShadow(
+                    color: Color(0x99000000),
+                    offset: Offset(0, 24),
+                    blurRadius: 60,
                   ),
-                  alignment: Alignment.center,
-                  child: Icon(icon, size: 23, color: tint),
-                ),
-                const SizedBox(height: 14),
-                Text(
-                  title,
-                  style: const TextStyle(
-                    fontSize: 19,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: -0.38,
-                    height: 1.25,
-                    color: AppColors.textPrimary,
-                  ),
-                ),
-                const SizedBox(height: 9),
-                Text.rich(
-                  TextSpan(children: body),
-                  style: const TextStyle(
-                    fontSize: 13.5,
-                    height: 1.55,
-                    color: Color(0xFF8A8B93),
-                  ),
-                ),
-                const SizedBox(height: 20),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _ConfirmButton(
-                        label: 'Cancel',
-                        background: Colors.white.withValues(alpha: 0.06),
-                        border: Colors.white.withValues(alpha: 0.08),
-                        foreground: const Color(0xFFC9CAD1),
-                        onTap: () => Navigator.of(context).pop(false),
-                      ),
+                ],
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: tint.withValues(alpha: 0.12),
+                      shape: BoxShape.circle,
                     ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: _ConfirmButton(
-                        label: confirmLabel,
-                        background: tint,
-                        foreground:
-                            caution ? const Color(0xFF1A1408) : Colors.white,
-                        onTap: () => Navigator.of(context).pop(true),
-                      ),
+                    alignment: Alignment.center,
+                    child: Icon(icon, size: 23, color: tint),
+                  ),
+                  const SizedBox(height: 14),
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      fontSize: 19,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -0.38,
+                      height: 1.25,
+                      color: AppColors.textPrimary,
                     ),
-                  ],
-                ),
-              ],
+                  ),
+                  const SizedBox(height: 9),
+                  Text.rich(
+                    TextSpan(children: body),
+                    style: const TextStyle(
+                      fontSize: 13.5,
+                      height: 1.55,
+                      color: Color(0xFF8A8B93),
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _ConfirmButton(
+                          label: cancelLabel,
+                          background: Colors.white.withValues(alpha: 0.06),
+                          border: Colors.white.withValues(alpha: 0.08),
+                          foreground: const Color(0xFFC9CAD1),
+                          onTap: () => Navigator.of(context).pop(false),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: _ConfirmButton(
+                          label: confirmLabel,
+                          background: tint,
+                          foreground:
+                              caution ? const Color(0xFF1A1408) : Colors.white,
+                          onTap: () => Navigator.of(context).pop(true),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
         ),
