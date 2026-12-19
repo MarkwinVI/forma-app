@@ -213,15 +213,20 @@ class TrainingProgramStoreService {
               frequencyPerWeek: frequencyPerWeek,
             );
 
-      final state = await _upsertProgramState(
+      // The pointer and the branch rows do not depend on each other, so
+      // they are written side by side rather than one after the other.
+      final stateWrite = _upsertProgramState(
         userId: userId,
         programId: program.id,
         programType: programType,
         previousProgramType: existingProgram?.programType,
         frequencyPerWeek: program.frequencyPerWeek,
       );
-
-      await _upsertBranchSelections(userId, branchSelections);
+      await Future.wait([
+        stateWrite,
+        _upsertBranchSelections(userId, branchSelections),
+      ]);
+      final state = await stateWrite;
 
       return TrainingProgramLogicSnapshot(
         program: program,
@@ -450,20 +455,19 @@ class TrainingProgramStoreService {
 
     final sameProgramType =
         previousProgramType == null || previousProgramType == programType;
-    final nextSessionType = sameProgramType
-        ? existingState.nextSessionType
-        : _remapSessionType(
-            current: existingState.nextSessionType,
-            programType: programType,
-            frequencyPerWeek: frequencyPerWeek,
-          );
-    final nextStepIndex = sameProgramType
-        ? existingState.nextStepIndex
-        : _stepIndexForSessionType(
-            programType: programType,
-            sessionType: nextSessionType,
-            frequencyPerWeek: frequencyPerWeek,
-          );
+    // The pointer only moves when the split does. Any other save leaves it
+    // as read, with no write to wait for.
+    if (sameProgramType) return existingState;
+    final nextSessionType = _remapSessionType(
+      current: existingState.nextSessionType,
+      programType: programType,
+      frequencyPerWeek: frequencyPerWeek,
+    );
+    final nextStepIndex = _stepIndexForSessionType(
+      programType: programType,
+      sessionType: nextSessionType,
+      frequencyPerWeek: frequencyPerWeek,
+    );
 
     final data = await _client
         .from('user_training_program_state')

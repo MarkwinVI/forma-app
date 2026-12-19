@@ -57,7 +57,20 @@ class _ProgramOverviewViewState extends State<ProgramOverviewView> {
   final _programService = TrainingProgramService();
   final _skillTrackService = SkillTrackService();
 
+  /// The program as the page shows it. A change is shown the moment it is
+  /// made, ahead of its save: see [_saveLogic].
   late TrainingProgramLogicSnapshot _logic;
+
+  /// The program as the server last confirmed it — what the page goes back
+  /// to when a save fails.
+  late TrainingProgramLogicSnapshot _confirmed;
+
+  /// Saves run one after another, in the order the changes were made.
+  Future<void> _saveChain = Future.value();
+
+  /// Counts the saves started. Only the newest may put its answer, or its
+  /// failure, on the page: an older one would undo a change made since.
+  int _saveSeq = 0;
 
   /// Skills-as-tracks state, loaded here so the tab reflects adds/pauses
   /// immediately. Status edits from the adjust sheet land in
@@ -79,6 +92,7 @@ class _ProgramOverviewViewState extends State<ProgramOverviewView> {
   void initState() {
     super.initState();
     _logic = widget.initialLogic;
+    _confirmed = widget.initialLogic;
     _loadSkillTracks();
   }
 
@@ -144,26 +158,120 @@ class _ProgramOverviewViewState extends State<ProgramOverviewView> {
     Map<String, dynamic>? sessionItemsConfig,
     int? frequencyPerWeek,
     Map<String, dynamic>? setupAnswers,
-
-    /// Said under the page once the save lands. Only for a save that did
-    /// something the page does not already show — the row that changed is
-    /// its own confirmation, and a toast for it is noise.
-    String? toast,
   }) async {
-    final updated = await widget.onSave(
-      programType: programType ?? _logic.program.programType,
-      branchSelections: _branchSelections,
-      repGoalProfile: _logic.repGoalProfile,
-      sessionItemsConfig: sessionItemsConfig ?? _sessionItemsConfig,
-      frequencyPerWeek: frequencyPerWeek,
-      setupAnswers: setupAnswers,
+    final type = programType ?? _logic.program.programType;
+    final branchSelections = _branchSelections;
+    final repGoalProfile = _logic.repGoalProfile;
+    final config = sessionItemsConfig ?? _sessionItemsConfig;
+
+    // The page shows the change now and saves behind it. Everything it
+    // draws from the program can be worked out here, so there is nothing
+    // to wait for; the server's own copy replaces this one when it lands.
+    final program = _logic.program;
+    final shown = TrainingProgramLogicSnapshot(
+      program: UserTrainingProgram(
+        id: program.id,
+        userId: program.userId,
+        programType: type,
+        scheduleVariant: program.scheduleVariant,
+        frequencyPerWeek: frequencyPerWeek ?? program.frequencyPerWeek,
+        variationRules: {
+          ...program.variationRules,
+          'session_items_v1': config,
+          if (setupAnswers != null) 'program_setup_v1': setupAnswers,
+        },
+        isActive: program.isActive,
+        goalSkillIds: program.goalSkillIds,
+      ),
+      state: _logic.state,
+      branchSelections: _logic.branchSelections,
+      repGoalProfile: repGoalProfile,
+      masteryTargets: _logic.masteryTargets,
     );
-    if (!mounted) return;
-    setState(() => _logic = updated);
-    if (toast == null) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(toast)));
+    final seq = ++_saveSeq;
+    if (mounted) {
+      setState(() => _logic = shown);
+    } else {
+      _logic = shown;
+    }
+
+    final save = _saveChain.then(
+      (_) => widget.onSave(
+        programType: type,
+        branchSelections: branchSelections,
+        repGoalProfile: repGoalProfile,
+        sessionItemsConfig: config,
+        frequencyPerWeek: frequencyPerWeek,
+        setupAnswers: setupAnswers,
+      ),
+    );
+    _saveChain = save.then<void>((_) {}, onError: (_) {});
+
+    try {
+      final updated = await save;
+      _confirmed = updated;
+      if (seq == _saveSeq) {
+        if (mounted) {
+          setState(() => _logic = updated);
+        } else {
+          _logic = updated;
+        }
+      }
+    } catch (_) {
+      // Back to what the server has. A newer change is left on the page:
+      // its own save carries this one's values too, and answers for both.
+      if (seq == _saveSeq) {
+        if (mounted) {
+          setState(() => _logic = _confirmed);
+        } else {
+          _logic = _confirmed;
+        }
+      }
+      rethrow;
+    }
+  }
+
+  /// Saves a setting picked on this page: frequency, split, equipment. The
+  /// row already shows the pick; if the save fails it goes back to what it
+  /// was and the page says so, with a way to try again. False when the
+  /// save did not land.
+  Future<bool> _saveSetting({
+    TrainingProgramType? programType,
+    Map<String, dynamic>? sessionItemsConfig,
+    int? frequencyPerWeek,
+    Map<String, dynamic>? setupAnswers,
+  }) async {
+    try {
+      await _saveLogic(
+        programType: programType,
+        sessionItemsConfig: sessionItemsConfig,
+        frequencyPerWeek: frequencyPerWeek,
+        setupAnswers: setupAnswers,
+      );
+      return true;
+    } catch (error, stackTrace) {
+      debugPrint('Failed to save the program setting: $error\n$stackTrace');
+      if (!mounted) return false;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: const Text(
+              "Couldn't save that. Check your connection and try again.",
+            ),
+            action: SnackBarAction(
+              label: 'Retry',
+              onPressed: () => _saveSetting(
+                programType: programType,
+                sessionItemsConfig: sessionItemsConfig,
+                frequencyPerWeek: frequencyPerWeek,
+                setupAnswers: setupAnswers,
+              ),
+            ),
+          ),
+        );
+      return false;
+    }
   }
 
   Future<void> _openWorkoutEditor(TrainingSessionType sessionType) async {
@@ -205,10 +313,11 @@ class _ProgramOverviewViewState extends State<ProgramOverviewView> {
     // theirs week by week, so a layout stored by an older version goes:
     // the program falls back to the template for the new count.
     final setup = {..._setupAnswers}..remove('training_days');
-    await _saveLogic(
+    final saved = await _saveSetting(
       frequencyPerWeek: days,
       setupAnswers: {...setup, 'days_per_week': days},
     );
+    if (!saved) return;
     AnalyticsService.capture('program_schedule_changed', properties: {
       'days_per_week': days,
       if (fromBalance) 'source': 'program_balance',
@@ -232,11 +341,12 @@ class _ProgramOverviewViewState extends State<ProgramOverviewView> {
     // Changing the split rebuilds every day plan from the defaults for the
     // new split — an empty config makes the service fall back to them.
     final previous = _logic.program.programType;
-    await _saveLogic(
+    final saved = await _saveSetting(
       programType: picked,
       sessionItemsConfig: const {},
       setupAnswers: {..._setupAnswers, 'split': picked.dbValue},
     );
+    if (!saved) return;
     AnalyticsService.capture('program_split_changed', properties: {
       'split': picked.dbValue,
       'previous_split': previous.dbValue,
@@ -257,12 +367,11 @@ class _ProgramOverviewViewState extends State<ProgramOverviewView> {
     if (picked == null || picked == _equipment || !mounted) return;
 
     // The trees the new answer would start differently, among those the
-    // user has not trained yet. Worked out before the save so the toast
-    // can say what happened; applied after it.
-    final replan = await _replanForEquipment(picked);
-    if (!mounted) return;
-
-    await _saveLogic(
+    // user has not trained yet. It takes two reads to work out, so it runs
+    // beside the save rather than ahead of it: the Equipment row shows the
+    // pick at once. Applied only once the answer itself is saved.
+    final planning = _replanForEquipment(picked);
+    final saved = await _saveSetting(
       // The keys travel together: 'equipment' and 'equipment_items' are the
       // answer itself, 'has_gym' the derived can-load-a-bar flag every
       // planner reads.
@@ -270,15 +379,24 @@ class _ProgramOverviewViewState extends State<ProgramOverviewView> {
         ..._setupAnswers,
         ...picked.toSetupAnswers(),
       },
-      // Trees re-planned is news the Equipment row cannot show; a plain
-      // change of equipment is not.
-      toast: replan == null || replan.branches.isEmpty
-          ? null
-          : 'Equipment updated — ${replan.branches.length} '
-              'tree${replan.branches.length == 1 ? '' : 's'} re-planned',
     );
+    final replan = await planning;
+    if (!saved || !mounted) return;
     if (replan != null && replan.branches.isNotEmpty) {
       await _applyReplan(replan);
+      if (!mounted) return;
+      // Trees re-planned is news the Equipment row cannot show; a plain
+      // change of equipment is not.
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(
+              'Equipment updated — ${replan.branches.length} '
+              'tree${replan.branches.length == 1 ? '' : 's'} re-planned',
+            ),
+          ),
+        );
     }
     AnalyticsService.capture('program_equipment_changed', properties: {
       'equipment': picked.kind.dbValue,
