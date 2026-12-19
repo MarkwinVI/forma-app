@@ -69,4 +69,29 @@ void main() {
       44,
     );
   }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
+  testWidgets('ten taps on the mark open the email sign-in, nine do not',
+      (tester) async {
+    tester.view.physicalSize = const Size(393 * 3, 852 * 3);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(const MaterialApp(home: LoginView()));
+
+    for (var i = 0; i < 9; i++) {
+      await tester.tap(find.text('FORMA'));
+    }
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Sign in with email'), findsNothing);
+
+    await tester.tap(find.text('FORMA'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Sign in with email'), findsOneWidget);
+    expect(find.text('Email'), findsOneWidget);
+    expect(find.text('Password'), findsOneWidget);
+    // It signs in an account that exists; there is no way to register.
+    expect(find.textContaining('Create'), findsNothing);
+    expect(find.textContaining('Sign up'), findsNothing);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 }

@@ -6,6 +6,7 @@ import '../../core/theme/app_colors.dart';
 import '../../core/widgets/polished.dart';
 import '../../data/models/membership_model.dart';
 import '../../data/services/auth_service.dart';
+import '../../data/services/dev_access.dart';
 import '../../data/services/dev_tools_service.dart';
 import '../../data/services/membership_service.dart';
 
@@ -70,7 +71,7 @@ class SettingsView extends StatelessWidget {
                 ],
               ),
               const Divider(height: 32, color: AppColors.borderPrimary),
-              if (kDebugMode) ...[
+              if (DevAccess.enabled) ...[
                 const SizedBox(height: 8),
                 const _DevToolsSection(),
               ],
@@ -115,7 +116,8 @@ Future<bool?> showSignOutConfirmSheet(BuildContext context) {
   );
 }
 
-/// Data reset and seeding shortcuts — debug builds only, never shipped.
+/// Data reset and seeding shortcuts, for whoever [DevAccess] lets in: any
+/// account in a debug build, the test accounts in a shipped one.
 class _DevToolsSection extends StatefulWidget {
   const _DevToolsSection();
 
@@ -258,13 +260,17 @@ class _DevToolsSectionState extends State<_DevToolsSection> {
           sub: 'Test tomorrow without rewriting workout history',
           onTap: _busy ? null : _advanceDay,
         ),
-        const SizedBox(height: 10),
-        _DevToolRow(
-          icon: Icons.workspace_premium_rounded,
-          title: 'Membership: ${_membershipLabel()}',
-          sub: 'Force a membership state to see every lock and dock',
-          onTap: _busy ? null : _pickMembership,
-        ),
+        // Debug builds only: a shipped build's membership is what the store
+        // says, for the test accounts too.
+        if (kDebugMode) ...[
+          const SizedBox(height: 10),
+          _DevToolRow(
+            icon: Icons.workspace_premium_rounded,
+            title: 'Membership: ${_membershipLabel()}',
+            sub: 'Force a membership state to see every lock and dock',
+            onTap: _busy ? null : _pickMembership,
+          ),
+        ],
       ],
     );
   }

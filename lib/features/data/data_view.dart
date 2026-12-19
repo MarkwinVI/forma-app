@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/format/dates.dart';
@@ -9,6 +8,7 @@ import '../../core/widgets/type_led.dart';
 import '../../data/models/workout_history_model.dart';
 import '../../data/services/analytics_service.dart';
 import '../../data/services/auth_service.dart';
+import '../../data/services/dev_access.dart';
 import '../../data/services/dev_clock_service.dart';
 import '../../data/services/exercise_log_service.dart';
 import '../../data/services/membership_service.dart';
@@ -215,8 +215,9 @@ class _DataViewState extends State<DataView> {
                     children: [
                       const Expanded(child: TypeTitle('Profile')),
                       // The gear only opens dev tooling now that account
-                      // actions live on the tab itself — debug builds only.
-                      if (kDebugMode)
+                      // actions live on the tab itself: debug builds, and
+                      // the test accounts in a shipped one.
+                      if (DevAccess.enabled)
                         Pressable(
                           onTap: _openSettings,
                           child: const Padding(

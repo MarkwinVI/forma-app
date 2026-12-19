@@ -102,6 +102,28 @@ class AuthService {
     return UserModel.fromMap(data);
   }
 
+  // ---------- Email Sign In ----------
+
+  /// Signs in an account that already exists with an email and password.
+  /// There is no sign-up behind this: the accounts are made by hand in the
+  /// Supabase dashboard, for testing on a device whose Apple ID already
+  /// owns a real account. Throws [AuthException] on a wrong email or
+  /// password.
+  Future<void> signInWithEmail({
+    required String email,
+    required String password,
+  }) async {
+    final response = await _client.auth.signInWithPassword(
+      email: email,
+      password: password,
+    );
+    final user = response.user;
+    if (user == null) {
+      throw Exception('Sign in failed: Supabase returned no user.');
+    }
+    await _upsertUserRow(user, email: user.email ?? email, fullName: null);
+  }
+
   // ---------- Session ----------
 
   Future<void> signOut() async {

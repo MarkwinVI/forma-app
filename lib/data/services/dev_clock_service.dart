@@ -1,5 +1,7 @@
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'dev_access.dart';
+
 /// Persisted local clock offset for developer testing. Production data keeps
 /// its real timestamps; screens that opt into this service behave as if local
 /// time has moved forward.
@@ -17,7 +19,12 @@ class DevClockService {
     return _offset;
   }
 
-  DateTime now() => DateTime.now().add(_offset);
+  /// The shifted clock, for accounts with the developer tools. The offset
+  /// is kept on the device, not on the account, so everyone else reads the
+  /// real time: a clock advanced on a test account must not date the
+  /// workouts of the real account signed in after it.
+  DateTime now() =>
+      DevAccess.enabled ? DateTime.now().add(_offset) : DateTime.now();
 
   Future<DateTime> loadNow() async {
     await loadOffset();

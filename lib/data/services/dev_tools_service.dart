@@ -5,6 +5,7 @@ import '../models/exercise_log_model.dart';
 import '../models/exercise_model.dart';
 import '../models/exercise_progress_model.dart';
 import '../models/training_program_model.dart';
+import 'dev_access.dart';
 import 'dev_clock_service.dart';
 import 'exercise_log_service.dart';
 import 'exercise_progression_service.dart';
@@ -17,7 +18,8 @@ import 'training_program_store_service.dart';
 import 'training_schedule_service.dart';
 
 /// Helpers for resetting and seeding account data.
-/// Reachable from the Developer section in Settings, debug builds only.
+/// Reachable from the Developer section in Settings, which [DevAccess]
+/// opens: debug builds, and the test accounts in a shipped one.
 class DevToolsService {
   final _client = SupabaseService.client;
   final _exerciseLogService = ExerciseLogService();

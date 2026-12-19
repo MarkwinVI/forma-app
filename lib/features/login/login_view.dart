@@ -7,6 +7,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:sign_in_with_apple/sign_in_with_apple.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show AuthException;
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/config/app_links.dart';
@@ -38,6 +39,31 @@ class _LoginViewState extends State<LoginView> {
   static bool get _usesApple =>
       defaultTargetPlatform == TargetPlatform.iOS ||
       defaultTargetPlatform == TargetPlatform.macOS;
+
+  /// Taps on the brand mark that open the email sign-in.
+  static const _emailSignInTaps = 10;
+  int _markTaps = 0;
+  DateTime? _lastMarkTap;
+
+  /// The way in for a test account: the mark tapped ten times in a row.
+  /// Nothing on the page says so, and a pause starts the count again.
+  void _onMarkTap() {
+    final now = DateTime.now();
+    final last = _lastMarkTap;
+    if (last != null && now.difference(last) > const Duration(seconds: 2)) {
+      _markTaps = 0;
+    }
+    _lastMarkTap = now;
+    _markTaps += 1;
+    if (_markTaps < _emailSignInTaps || _isLoading) return;
+    _markTaps = 0;
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.surface,
+      builder: (_) => _EmailSignInSheet(authService: _authService),
+    );
+  }
 
   Future<void> _signIn(Future<dynamic> Function() method) async {
     setState(() => _isLoading = true);
@@ -78,9 +104,16 @@ class _LoginViewState extends State<LoginView> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Padding(
-              padding: EdgeInsets.fromLTRB(22, 16, 22, 0),
-              child: _BrandMark(),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(22, 16, 22, 0),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: _onMarkTap,
+                  child: const _BrandMark(),
+                ),
+              ),
             ),
             // The headline sits centred in the space between the mark and the
             // sign-in block, and scrolls if it must; the sign-in block below
@@ -186,6 +219,164 @@ class _BrandMark extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Email and password for an account that already exists. Opened by the
+/// ten taps on the brand mark; it signs in and never registers.
+class _EmailSignInSheet extends StatefulWidget {
+  final AuthService authService;
+
+  const _EmailSignInSheet({required this.authService});
+
+  @override
+  State<_EmailSignInSheet> createState() => _EmailSignInSheetState();
+}
+
+class _EmailSignInSheetState extends State<_EmailSignInSheet> {
+  final _email = TextEditingController();
+  final _password = TextEditingController();
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _email.dispose();
+    _password.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final email = _email.text.trim();
+    final password = _password.text;
+    if (_busy || email.isEmpty || password.isEmpty) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await widget.authService.signInWithEmail(
+        email: email,
+        password: password,
+      );
+      // The page underneath has already been swapped for the app; the
+      // sheet is a route of its own and has to leave by itself.
+      if (mounted) Navigator.of(context).pop();
+    } on AuthException catch (e) {
+      debugPrint('Email sign in refused: ${e.message}');
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = 'Wrong email or password.';
+      });
+    } catch (e) {
+      debugPrint('Email sign in failed: $e');
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = 'Sign in failed. Check your connection and try again.';
+      });
+    }
+  }
+
+  InputDecoration _decoration(String label) {
+    return InputDecoration(
+      labelText: label,
+      labelStyle: const TextStyle(color: AppColors.textSecondary),
+      filled: true,
+      fillColor: AppColors.surface2,
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: BorderSide.none,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    const fieldStyle = TextStyle(color: AppColors.textPrimary, fontSize: 16);
+    return Padding(
+      // Rides above the keyboard.
+      padding: EdgeInsets.only(
+        bottom: MediaQuery.viewInsetsOf(context).bottom,
+      ),
+      child: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(22, 22, 22, 22),
+          child: AutofillGroup(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text(
+                  'Sign in with email',
+                  style: TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                TextField(
+                  controller: _email,
+                  autofocus: true,
+                  enabled: !_busy,
+                  style: fieldStyle,
+                  keyboardType: TextInputType.emailAddress,
+                  textInputAction: TextInputAction.next,
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  autofillHints: const [AutofillHints.username],
+                  decoration: _decoration('Email'),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: _password,
+                  enabled: !_busy,
+                  style: fieldStyle,
+                  obscureText: true,
+                  textInputAction: TextInputAction.done,
+                  autofillHints: const [AutofillHints.password],
+                  onSubmitted: (_) => _submit(),
+                  decoration: _decoration('Password'),
+                ),
+                if (_error != null) ...[
+                  const SizedBox(height: 10),
+                  Text(
+                    _error!,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      color: AppColors.red,
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 16),
+                Pressable(
+                  onTap: _busy ? null : _submit,
+                  semanticLabel: 'Sign in',
+                  child: Container(
+                    height: 44,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: AppColors.accentPrimary,
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Text(
+                      _busy ? 'Signing in…' : 'Sign in',
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
