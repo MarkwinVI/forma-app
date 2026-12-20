@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forma_app/core/widgets/tab_reset.dart';
+import 'package:forma_app/features/progress/widgets/skill_tree_figure.dart';
 import 'package:forma_app/features/progress/widgets/skill_wheel.dart';
 import 'package:forma_app/features/progress/widgets/skill_wheel_panels.dart';
 import 'package:forma_app/features/progress/widgets/skill_wheel_screen.dart';
@@ -186,7 +187,8 @@ void main() {
     expect(find.byType(WheelExerciseCard), findsOneWidget);
 
     // A slow pull down from the top of the list, which is already at its
-    // top: all overscroll, well past the 60pt that used to mean "back".
+    // top in a sheet already at rest: well past the 60pt that used to mean
+    // "back". The list sits in the sheet now, so it does not overscroll.
     final list = tester.getRect(find.byType(WheelExerciseCard));
     final position = tester
         .state<ScrollableState>(find.descendant(
@@ -200,7 +202,7 @@ void main() {
       await gesture.moveBy(const Offset(0, 30));
       await tester.pump(const Duration(milliseconds: 16));
     }
-    expect(position.pixels, lessThan(-100));
+    expect(position.pixels, 0);
     await gesture.up();
     await tester.pump(const Duration(milliseconds: 800));
 
@@ -318,6 +320,9 @@ void main() {
     // Viewing: the jumped-over step says Skipped, the one ahead Locked, and
     // the preview says the same.
     await tester.pumpWidget(_host(screen(editing: false)));
+    await _flyIn(tester);
+    // At rest the list shows its first rows only; raised, all four steps.
+    await tester.tap(find.bySemanticsLabel('Exercise list'));
     await _flyIn(tester);
     expect(find.text('Skipped'), findsOneWidget);
     expect(find.text('Locked'), findsOneWidget);
@@ -1041,11 +1046,11 @@ void main() {
       await tester.pumpWidget(screen());
       await tester.pump(const Duration(milliseconds: 100));
 
-      await tester.drag(find.byType(SkillWheel), const Offset(0, -80));
+      await tester.drag(find.byType(SkillTreeFigure), const Offset(0, -80));
       await _flyIn(tester);
       expect(find.text('Edit Squat'), findsOneWidget);
 
-      await tester.drag(find.byType(SkillWheel), const Offset(0, 80));
+      await tester.drag(find.byType(SkillTreeFigure), const Offset(0, 80));
       await _flyIn(tester);
       expect(find.text('Edit Squat'), findsOneWidget);
       expect(find.text('Squat step 0'), findsOneWidget);

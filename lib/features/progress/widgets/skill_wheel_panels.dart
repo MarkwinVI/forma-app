@@ -561,6 +561,13 @@ class WheelExerciseCard extends StatefulWidget {
   /// A tap on a row, by flat index.
   final void Function(int flatIndex) onPickStep;
 
+  /// The scroll controller of a sheet this list lives in, so scrolling the
+  /// list moves the sheet. Left out, the list scrolls on its own and
+  /// bounces at its ends. In a sheet the list also stays where the reader
+  /// left it instead of following the selector: a list scrolled off its top
+  /// would scroll on, and no longer raise the sheet.
+  final ScrollController? controller;
+
   const WheelExerciseCard({
     super.key,
     required this.family,
@@ -569,6 +576,7 @@ class WheelExerciseCard extends StatefulWidget {
     required this.onPickStep,
     this.stepStats = const {},
     this.editing = false,
+    this.controller,
   });
 
   @override
@@ -580,7 +588,9 @@ class _WheelExerciseCardState extends State<WheelExerciseCard> {
   static const double _rowHeight = 56;
   static const double _groupHeaderHeight = 40;
 
-  final _scrollController = ScrollController();
+  final _ownController = ScrollController();
+
+  ScrollController get _scrollController => widget.controller ?? _ownController;
 
   /// Scroll offset of every flat step's row, rebuilt with the list — group
   /// headers make row positions non-uniform.
@@ -608,7 +618,7 @@ class _WheelExerciseCardState extends State<WheelExerciseCard> {
 
   @override
   void dispose() {
-    _scrollController.dispose();
+    _ownController.dispose();
     super.dispose();
   }
 
@@ -618,6 +628,7 @@ class _WheelExerciseCardState extends State<WheelExerciseCard> {
   /// branch header with it; scrolling that step to the top alone left the
   /// header cut off under the list's edge.
   void _scrollToFocus({bool jump = false}) {
+    if (widget.controller != null) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_scrollController.hasClients) return;
       final position = _scrollController.position;
@@ -695,9 +706,13 @@ class _WheelExerciseCardState extends State<WheelExerciseCard> {
     // edge swipe and the pinch.
     return ListView(
       controller: _scrollController,
-      physics: const AlwaysScrollableScrollPhysics(
-        parent: BouncingScrollPhysics(),
-      ),
+      // Inside a sheet the list hands its overscroll to the sheet, so it
+      // must not bounce on its own.
+      physics: widget.controller != null
+          ? const ClampingScrollPhysics()
+          : const AlwaysScrollableScrollPhysics(
+              parent: BouncingScrollPhysics(),
+            ),
       padding: EdgeInsets.only(bottom: widget.bottomInset),
       children: children,
     );

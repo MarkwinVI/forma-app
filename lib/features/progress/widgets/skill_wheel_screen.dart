@@ -12,6 +12,7 @@ import '../../../data/models/workout_history_model.dart';
 import '../performance_overview.dart';
 import 'insights_panel.dart';
 import 'skill_tree_confirm.dart';
+import 'skill_tree_figure.dart';
 import 'skill_tree_toast.dart';
 import 'skill_wheel.dart';
 import 'skill_wheel_panels.dart';
@@ -171,6 +172,13 @@ class _SkillWheelScreenState extends State<SkillWheelScreen> {
   bool _sheetOpen = false;
   late final DateTime _openedAt = DateTime.now();
 
+  // A focused tree's exercise list: a sheet resting under the tree figure
+  // with its first rows showing, which rises over the figure as it is
+  // scrolled or its handle is pulled.
+  final _treeSheetController = DraggableScrollableController();
+  double _treeSheetRest = 0.4;
+  ScrollController? _treeListController;
+
   @override
   void initState() {
     super.initState();
@@ -215,6 +223,7 @@ class _SkillWheelScreenState extends State<SkillWheelScreen> {
   void dispose() {
     _tabReset?.removeListener(_onTabReset);
     _sheetController.dispose();
+    _treeSheetController.dispose();
     _sheetLift.dispose();
     super.dispose();
   }
@@ -353,7 +362,31 @@ class _SkillWheelScreenState extends State<SkillWheelScreen> {
   /// leave the screen when the host opened straight into the tree.
   VoidCallback get _treeBack => widget.exitOnTreeBack && widget.onBack != null
       ? widget.onBack!
-      : _wheelController.back;
+      // The wheel is out of sight while a tree is open, so it goes home at
+      // once: there is no flight to watch, and it must stand whole when it
+      // shows again.
+      : _wheelController.reset;
+
+  /// Raises the focused tree's exercise list over the figure, or lets it
+  /// back down to rest.
+  void _moveTreeSheet({required bool up}) {
+    if (!_treeSheetController.isAttached) return;
+    // Lowered, the list goes back to its top: scrolling it is what raises
+    // the sheet again, and a list left partway down would only scroll.
+    final list = _treeListController;
+    if (!up && list != null && list.hasClients && list.offset > 0) {
+      list.jumpTo(0);
+    }
+    _treeSheetController.animateTo(
+      up ? 1.0 : _treeSheetRest,
+      duration: const Duration(milliseconds: 300),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  bool get _treeSheetRaised =>
+      _treeSheetController.isAttached &&
+      _treeSheetController.size > (_treeSheetRest + 1) / 2;
 
   /// One event each time a tree comes into focus — the wheel overview is
   /// the tab's resting state, so a focused tree is what "explored" means.
@@ -628,6 +661,110 @@ class _SkillWheelScreenState extends State<SkillWheelScreen> {
     );
   }
 
+  /// A focused tree: its figure, with the exercise list in a sheet over
+  /// the figure's foot. At rest the sheet shows its first few rows; scrolled
+  /// or pulled by its handle it rises to fill the page under the header.
+  Widget _focusedTree({
+    required WheelFamily family,
+    required WheelTreeLock? lock,
+    required double bottomInset,
+  }) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final height = constraints.maxHeight;
+        // The handle, a group header and a row and a half, above the tab
+        // bar the list runs under: enough to say a list is there, and the
+        // rest of the page is the figure's. The lock note adds its height.
+        final restPx =
+            24 + 40 + 56 * 1.5 + bottomInset + (lock == null ? 0 : 68);
+        final rest = height <= 0 ? 0.5 : (restPx / height).clamp(0.2, 0.75);
+        _treeSheetRest = rest;
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            Positioned(
+              left: 0,
+              right: 0,
+              top: 0,
+              height: height * (1 - rest),
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: SkillTreeFigure(
+                  key: ValueKey('tree-figure-${family.categoryId}'),
+                  family: family,
+                  focus: _focus,
+                  onNodeTap: _pickStep,
+                ),
+              ),
+            ),
+            DraggableScrollableSheet(
+              controller: _treeSheetController,
+              initialChildSize: rest,
+              minChildSize: rest,
+              maxChildSize: 1.0,
+              snap: true,
+              builder: (context, scrollController) {
+                _treeListController = scrollController;
+                return DecoratedBox(
+                  decoration: const BoxDecoration(
+                    color: AppColors.bg,
+                    borderRadius:
+                        BorderRadius.vertical(top: Radius.circular(22)),
+                    border: Border(top: BorderSide(color: AppColors.divider)),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Color(0x38000000),
+                        blurRadius: 28,
+                        offset: Offset(0, -10),
+                      ),
+                    ],
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _TreeSheetHandle(
+                        onTap: () => _moveTreeSheet(up: !_treeSheetRaised),
+                        onDrag: (dy) {
+                          if (!_treeSheetController.isAttached) return;
+                          _treeSheetController.jumpTo(
+                            (_treeSheetController.size - dy / height)
+                                .clamp(rest, 1.0),
+                          );
+                        },
+                        onDragEnd: (velocity) => _moveTreeSheet(
+                          up: velocity < -200 ||
+                              (velocity <= 200 && _treeSheetRaised),
+                        ),
+                      ),
+                      // The lock note is pinned above the list — it must stay
+                      // in view while the steps scroll under it.
+                      if (lock != null)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(22, 0, 22, 0),
+                          child: _TreeLockBanner(lock: lock),
+                        ),
+                      Expanded(
+                        child: WheelExerciseCard(
+                          family: family,
+                          focus: _focus,
+                          bottomInset: bottomInset,
+                          stepStats: widget.stepStats,
+                          editing: _editing,
+                          onPickStep: _pickStep,
+                          controller: scrollController,
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+          ],
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final family = _sel == null ? null : widget.families[_sel!];
@@ -763,26 +900,35 @@ class _SkillWheelScreenState extends State<SkillWheelScreen> {
                   ),
                   // Natural height where there is room, shrunk to fit where
                   // there is not — the panel below always keeps a share.
-                  ConstrainedBox(
-                    constraints: BoxConstraints(
-                      maxHeight: constraints.maxHeight * 0.62,
-                    ),
-                    child: SkillWheel(
-                      families: widget.families,
-                      controller: _wheelController,
-                      activeCategoryIds: widget.activeCategoryIds,
-                      lockedCategoryIds: widget.treeLocks.keys.toSet(),
-                      initialSelected: isolated ? _sel : null,
-                      initialFocus: isolated ? _focus : 0,
-                      hideUnfocused: isolated,
-                      lockFamily: isolated,
-                      onChanged: (sel, focus) => setState(() {
-                        if (sel != null && sel != _sel) _reportTreeOpened(sel);
-                        _sel = sel;
-                        _focus = focus;
-                      }),
-                      // A node tapped on the focused tree is a step tapped.
-                      onNodeTap: _pickStep,
+                  // A focused tree is drawn by its own figure below, so the
+                  // wheel steps out of the layout — kept alive, because it
+                  // still holds which tree and step are in focus.
+                  Visibility(
+                    visible: family == null,
+                    maintainState: true,
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxHeight: constraints.maxHeight * 0.62,
+                      ),
+                      child: SkillWheel(
+                        families: widget.families,
+                        controller: _wheelController,
+                        activeCategoryIds: widget.activeCategoryIds,
+                        lockedCategoryIds: widget.treeLocks.keys.toSet(),
+                        initialSelected: isolated ? _sel : null,
+                        initialFocus: isolated ? _focus : 0,
+                        hideUnfocused: isolated,
+                        lockFamily: isolated,
+                        onChanged: (sel, focus) => setState(() {
+                          if (sel != null && sel != _sel) {
+                            _reportTreeOpened(sel);
+                          }
+                          _sel = sel;
+                          _focus = focus;
+                        }),
+                        // A node tapped on the focused tree is a step tapped.
+                        onNodeTap: _pickStep,
+                      ),
                     ),
                   ),
                   Expanded(
@@ -817,36 +963,10 @@ class _SkillWheelScreenState extends State<SkillWheelScreen> {
                                         key: ValueKey('sheet-room'),
                                       ),
                           )
-                        : DecoratedBox(
-                            decoration: const BoxDecoration(
-                              border: Border(
-                                top: BorderSide(color: AppColors.divider),
-                              ),
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                // The lock note is pinned above the list — it
-                                // must stay in view while the steps scroll
-                                // under it.
-                                if (lock != null)
-                                  Padding(
-                                    padding: const EdgeInsets.fromLTRB(
-                                        22, 12, 22, 0),
-                                    child: _TreeLockBanner(lock: lock),
-                                  ),
-                                Expanded(
-                                  child: WheelExerciseCard(
-                                    family: family,
-                                    focus: _focus,
-                                    bottomInset: bottomInset,
-                                    stepStats: widget.stepStats,
-                                    editing: _editing,
-                                    onPickStep: _pickStep,
-                                  ),
-                                ),
-                              ],
-                            ),
+                        : _focusedTree(
+                            family: family,
+                            lock: lock,
+                            bottomInset: bottomInset,
                           ),
                   ),
                 ],
@@ -940,6 +1060,51 @@ class _SkillWheelScreenState extends State<SkillWheelScreen> {
             ],
           );
         },
+      ),
+    );
+  }
+}
+
+/// The grab handle at the top of a focused tree's exercise sheet. A tap
+/// raises or lowers the sheet, and a drag on it moves the sheet directly —
+/// the list under it does the same by being scrolled.
+class _TreeSheetHandle extends StatelessWidget {
+  final VoidCallback onTap;
+  final void Function(double dy) onDrag;
+  final void Function(double velocity) onDragEnd;
+
+  const _TreeSheetHandle({
+    required this.onTap,
+    required this.onDrag,
+    required this.onDragEnd,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: 'Exercise list',
+      hint: 'Expands or collapses the list',
+      onTap: onTap,
+      excludeSemantics: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        onVerticalDragUpdate: (details) => onDrag(details.primaryDelta ?? 0),
+        onVerticalDragEnd: (details) => onDragEnd(details.primaryVelocity ?? 0),
+        child: SizedBox(
+          height: 24,
+          child: Center(
+            child: Container(
+              width: 36,
+              height: 4,
+              decoration: BoxDecoration(
+                color: const Color(0x29FFFFFF),
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
