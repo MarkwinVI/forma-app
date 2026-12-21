@@ -183,7 +183,8 @@ void main() {
       onBack: () => backs++,
       onOpenExercise: (_) {},
     )));
-    await tester.pump(const Duration(milliseconds: 800));
+    // The way into the tree, run to its end.
+    await _flyIn(tester);
     expect(find.byType(WheelExerciseCard), findsOneWidget);
 
     // A slow pull down from the top of the list, which is already at its

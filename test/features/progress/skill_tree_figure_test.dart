@@ -133,6 +133,82 @@ void main() {
     });
   });
 
+  group('the way between the wheel and a tree', () {
+    Widget screen() => MaterialApp(
+          home: Scaffold(
+            body: SkillWheelScreen(
+              families: [
+                _pullups(),
+                WheelFamily(
+                  categoryId: 'rows',
+                  title: 'Rows',
+                  trunk: _steps('Rows', const [_active, _locked]),
+                  branches: const [],
+                ),
+              ],
+              activeCategoryIds: const {'pullups', 'rows'},
+              initialCategoryId: 'pullups',
+              onOpenExercise: (_) {},
+            ),
+          ),
+        );
+
+    double opacityOver(WidgetTester tester, Finder finder) => tester
+        .widgetList<Opacity>(
+            find.ancestor(of: finder, matching: find.byType(Opacity)))
+        .fold(1.0, (all, o) => all * o.opacity);
+
+    testWidgets('opening fades the wheel out as the tree comes in',
+        (tester) async {
+      await tester.pumpWidget(screen());
+      await tester.pump();
+      // Midway both are on the page, each partly there.
+      await tester.pump(const Duration(milliseconds: 230));
+      expect(find.byType(SkillWheel), findsOneWidget);
+      expect(find.byType(SkillTreeFigure), findsOneWidget);
+      expect(opacityOver(tester, find.byType(SkillWheel)), lessThan(1));
+      expect(
+        opacityOver(tester, find.byType(SkillTreeFigure)),
+        inExclusiveRange(0, 1),
+      );
+      // At the end only the tree is.
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pump();
+      expect(opacityOver(tester, find.byType(SkillTreeFigure)), 1);
+      expect(find.byType(SkillWheel).hitTestable(), findsNothing);
+    });
+
+    testWidgets('back plays it in reverse and leaves the wheel standing',
+        (tester) async {
+      await tester.pumpWidget(screen());
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 700));
+      await tester.pump();
+
+      await tester.tap(find.bySemanticsLabel('Back'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 230));
+      // On the way out the tree is still drawn, fading.
+      expect(find.byType(SkillTreeFigure), findsOneWidget);
+      expect(find.text('Skill Trees'), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 1500));
+      await tester.pump();
+      expect(find.byType(SkillTreeFigure), findsNothing);
+      expect(opacityOver(tester, find.byType(SkillWheel)), 1);
+    });
+
+    testWidgets('with Reduce Motion the tree is simply there', (tester) async {
+      await tester.pumpWidget(MediaQuery(
+        data: const MediaQueryData(disableAnimations: true),
+        child: screen(),
+      ));
+      await tester.pump();
+      await tester.pump();
+      expect(opacityOver(tester, find.byType(SkillTreeFigure)), 1);
+      expect(find.byType(SkillWheel).hitTestable(), findsNothing);
+    });
+  });
+
   group('a focused tree on the screen', () {
     Future<void> open(WidgetTester tester, {int? pickedStep}) async {
       tester.view.physicalSize = const Size(393 * 3, 852 * 3);

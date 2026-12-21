@@ -152,7 +152,8 @@ class SkillWheelScreen extends StatefulWidget {
   State<SkillWheelScreen> createState() => _SkillWheelScreenState();
 }
 
-class _SkillWheelScreenState extends State<SkillWheelScreen> {
+class _SkillWheelScreenState extends State<SkillWheelScreen>
+    with SingleTickerProviderStateMixin {
   final _wheelController = SkillWheelController();
 
   int? _sel;
@@ -179,10 +180,42 @@ class _SkillWheelScreenState extends State<SkillWheelScreen> {
   double _treeSheetRest = 0.4;
   ScrollController? _treeListController;
 
+  // The way between the wheel and an opened tree: 0 is the overview, 1 the
+  // tree. On the way in the wheel flies into the tree and fades while the
+  // tree's own figure settles in and its list rises from the bottom; the
+  // way out is the same in reverse. [_treeIndex] is the tree that view
+  // draws, kept through the way out, when no tree is in focus any more.
+  late final AnimationController _treeT = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 460),
+  );
+  int? _treeIndex;
+
+  void _onTreeTransitionStatus(AnimationStatus status) {
+    if (!mounted) return;
+    if (status == AnimationStatus.dismissed) {
+      setState(() => _treeIndex = null);
+    } else if (status == AnimationStatus.completed) {
+      // The overview steps out of the layout once it is fully covered.
+      setState(() {});
+    }
+  }
+
+  void _runTreeTransition({required bool open}) {
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _treeT.value = open ? 1 : 0;
+    } else if (open) {
+      _treeT.forward();
+    } else {
+      _treeT.reverse();
+    }
+  }
+
   @override
   void initState() {
     super.initState();
     _sheetController.addListener(_onSheetMoved);
+    _treeT.addStatusListener(_onTreeTransitionStatus);
     final initialId = widget.initialCategoryId;
     if (initialId != null) {
       final index = widget.families
@@ -192,6 +225,8 @@ class _SkillWheelScreenState extends State<SkillWheelScreen> {
         // overview this visit never shows.
         _sel = index;
         _focus = widget.families[index].activeFlatIndex;
+        _treeIndex = index;
+        _treeT.value = 1;
         _reportTreeOpened(index);
       } else if (index >= 0) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -224,6 +259,7 @@ class _SkillWheelScreenState extends State<SkillWheelScreen> {
     _tabReset?.removeListener(_onTabReset);
     _sheetController.dispose();
     _treeSheetController.dispose();
+    _treeT.dispose();
     _sheetLift.dispose();
     super.dispose();
   }
@@ -353,6 +389,11 @@ class _SkillWheelScreenState extends State<SkillWheelScreen> {
     if (_sel != null && _sel! >= widget.families.length) {
       _sel = null;
       _focus = 0;
+      // The tree it showed is gone: straight back to the overview, once
+      // this build is over.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _treeT.value = 0;
+      });
     }
     // Switching tabs ends the edit; the focused tree, if any, stays.
     if (oldWidget.isActive && !widget.isActive) _editing = false;
@@ -362,10 +403,7 @@ class _SkillWheelScreenState extends State<SkillWheelScreen> {
   /// leave the screen when the host opened straight into the tree.
   VoidCallback get _treeBack => widget.exitOnTreeBack && widget.onBack != null
       ? widget.onBack!
-      // The wheel is out of sight while a tree is open, so it goes home at
-      // once: there is no flight to watch, and it must stand whole when it
-      // shows again.
-      : _wheelController.reset;
+      : _wheelController.back;
 
   /// Raises the focused tree's exercise list over the figure, or lets it
   /// back down to rest.
@@ -668,7 +706,13 @@ class _SkillWheelScreenState extends State<SkillWheelScreen> {
     required WheelFamily family,
     required WheelTreeLock? lock,
     required double bottomInset,
+    required double appear,
   }) {
+    // The figure comes in over the second half of the way, growing the last
+    // little bit into place; the list rises from the bottom the whole way.
+    final figureIn =
+        const Interval(0.35, 1, curve: Curves.easeOutCubic).transform(appear);
+    final sheetIn = Curves.easeOutCubic.transform(appear);
     return LayoutBuilder(
       builder: (context, constraints) {
         final height = constraints.maxHeight;
@@ -687,77 +731,86 @@ class _SkillWheelScreenState extends State<SkillWheelScreen> {
               right: 0,
               top: 0,
               height: height * (1 - rest),
-              child: Padding(
-                padding: const EdgeInsets.only(bottom: 6),
-                child: SkillTreeFigure(
-                  key: ValueKey('tree-figure-${family.categoryId}'),
-                  family: family,
-                  focus: _focus,
-                  onNodeTap: _pickStep,
+              child: Opacity(
+                opacity: figureIn,
+                child: Transform.scale(
+                  scale: 0.9 + 0.1 * figureIn,
+                  child: Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: SkillTreeFigure(
+                      key: ValueKey('tree-figure-${family.categoryId}'),
+                      family: family,
+                      focus: _focus,
+                      onNodeTap: _pickStep,
+                    ),
+                  ),
                 ),
               ),
             ),
-            DraggableScrollableSheet(
-              controller: _treeSheetController,
-              initialChildSize: rest,
-              minChildSize: rest,
-              maxChildSize: 1.0,
-              snap: true,
-              builder: (context, scrollController) {
-                _treeListController = scrollController;
-                return DecoratedBox(
-                  decoration: const BoxDecoration(
-                    color: AppColors.bg,
-                    borderRadius:
-                        BorderRadius.vertical(top: Radius.circular(22)),
-                    border: Border(top: BorderSide(color: AppColors.divider)),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Color(0x38000000),
-                        blurRadius: 28,
-                        offset: Offset(0, -10),
-                      ),
-                    ],
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      _TreeSheetHandle(
-                        onTap: () => _moveTreeSheet(up: !_treeSheetRaised),
-                        onDrag: (dy) {
-                          if (!_treeSheetController.isAttached) return;
-                          _treeSheetController.jumpTo(
-                            (_treeSheetController.size - dy / height)
-                                .clamp(rest, 1.0),
-                          );
-                        },
-                        onDragEnd: (velocity) => _moveTreeSheet(
-                          up: velocity < -200 ||
-                              (velocity <= 200 && _treeSheetRaised),
+            Transform.translate(
+              offset: Offset(0, (1 - sheetIn) * height * rest),
+              child: DraggableScrollableSheet(
+                controller: _treeSheetController,
+                initialChildSize: rest,
+                minChildSize: rest,
+                maxChildSize: 1.0,
+                snap: true,
+                builder: (context, scrollController) {
+                  _treeListController = scrollController;
+                  return DecoratedBox(
+                    decoration: const BoxDecoration(
+                      color: AppColors.bg,
+                      borderRadius:
+                          BorderRadius.vertical(top: Radius.circular(22)),
+                      border: Border(top: BorderSide(color: AppColors.divider)),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Color(0x38000000),
+                          blurRadius: 28,
+                          offset: Offset(0, -10),
                         ),
-                      ),
-                      // The lock note is pinned above the list — it must stay
-                      // in view while the steps scroll under it.
-                      if (lock != null)
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(22, 0, 22, 0),
-                          child: _TreeLockBanner(lock: lock),
+                      ],
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _TreeSheetHandle(
+                          onTap: () => _moveTreeSheet(up: !_treeSheetRaised),
+                          onDrag: (dy) {
+                            if (!_treeSheetController.isAttached) return;
+                            _treeSheetController.jumpTo(
+                              (_treeSheetController.size - dy / height)
+                                  .clamp(rest, 1.0),
+                            );
+                          },
+                          onDragEnd: (velocity) => _moveTreeSheet(
+                            up: velocity < -200 ||
+                                (velocity <= 200 && _treeSheetRaised),
+                          ),
                         ),
-                      Expanded(
-                        child: WheelExerciseCard(
-                          family: family,
-                          focus: _focus,
-                          bottomInset: bottomInset,
-                          stepStats: widget.stepStats,
-                          editing: _editing,
-                          onPickStep: _pickStep,
-                          controller: scrollController,
+                        // The lock note is pinned above the list — it must stay
+                        // in view while the steps scroll under it.
+                        if (lock != null)
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(22, 0, 22, 0),
+                            child: _TreeLockBanner(lock: lock),
+                          ),
+                        Expanded(
+                          child: WheelExerciseCard(
+                            family: family,
+                            focus: _focus,
+                            bottomInset: bottomInset,
+                            stepStats: widget.stepStats,
+                            editing: _editing,
+                            onPickStep: _pickStep,
+                            controller: scrollController,
+                          ),
                         ),
-                      ),
-                    ],
-                  ),
-                );
-              },
+                      ],
+                    ),
+                  );
+                },
+              ),
             ),
           ],
         );
@@ -769,11 +822,6 @@ class _SkillWheelScreenState extends State<SkillWheelScreen> {
   Widget build(BuildContext context) {
     final family = _sel == null ? null : widget.families[_sel!];
     final bottomInset = MediaQuery.of(context).padding.bottom + 78;
-    final familyActive =
-        family != null && widget.activeCategoryIds.contains(family.categoryId);
-    final lock = family == null || familyActive
-        ? null
-        : widget.treeLocks[family.categoryId];
     // Edit mode says so in the title, on the overview and in a tree alike.
     final name = family?.title ?? 'Skill Trees';
     final adding = widget.adding;
@@ -898,45 +946,100 @@ class _SkillWheelScreenState extends State<SkillWheelScreen> {
                           )
                         : const SizedBox.shrink(key: ValueKey('no-hint')),
                   ),
-                  // Natural height where there is room, shrunk to fit where
-                  // there is not — the panel below always keeps a share.
-                  // A focused tree is drawn by its own figure below, so the
-                  // wheel steps out of the layout — kept alive, because it
-                  // still holds which tree and step are in focus.
-                  Visibility(
-                    visible: family == null,
-                    maintainState: true,
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(
-                        maxHeight: constraints.maxHeight * 0.62,
-                      ),
-                      child: SkillWheel(
-                        families: widget.families,
-                        controller: _wheelController,
-                        activeCategoryIds: widget.activeCategoryIds,
-                        lockedCategoryIds: widget.treeLocks.keys.toSet(),
-                        initialSelected: isolated ? _sel : null,
-                        initialFocus: isolated ? _focus : 0,
-                        hideUnfocused: isolated,
-                        lockFamily: isolated,
-                        onChanged: (sel, focus) => setState(() {
-                          if (sel != null && sel != _sel) {
-                            _reportTreeOpened(sel);
-                          }
-                          _sel = sel;
-                          _focus = focus;
-                        }),
-                        // A node tapped on the focused tree is a step tapped.
-                        onNodeTap: _pickStep,
-                      ),
-                    ),
-                  ),
                   Expanded(
-                    child: family == null
-                        // Edit and Done cross-fade the overview's panel: the
-                        // list of progressions in, the performance sheet
-                        // (below, in the stack) sliding away.
-                        ? AnimatedSwitcher(
+                    child: AnimatedBuilder(
+                      animation: _treeT,
+                      builder: (context, overview) {
+                        final t = _treeT.value;
+                        final index = _treeIndex;
+                        final shown =
+                            index != null && index < widget.families.length
+                                ? widget.families[index]
+                                : null;
+                        final shownActive = shown != null &&
+                            widget.activeCategoryIds.contains(shown.categoryId);
+                        return Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            // The overview: the wheel and the panel under
+                            // it. It fades over the first half of the way
+                            // to a tree, and once covered steps out of the
+                            // layout — kept alive, because the wheel still
+                            // holds which tree and step are in focus.
+                            Visibility(
+                              visible: t < 1,
+                              maintainState: true,
+                              child: IgnorePointer(
+                                ignoring: family != null,
+                                child: Opacity(
+                                  opacity: 1 -
+                                      const Interval(0, 0.6,
+                                              curve: Curves.easeOut)
+                                          .transform(t),
+                                  child: overview,
+                                ),
+                              ),
+                            ),
+                            if (shown != null && t > 0)
+                              IgnorePointer(
+                                ignoring: family == null,
+                                child: _focusedTree(
+                                  family: shown,
+                                  lock: shownActive
+                                      ? null
+                                      : widget.treeLocks[shown.categoryId],
+                                  bottomInset: bottomInset,
+                                  appear: t,
+                                ),
+                              ),
+                          ],
+                        );
+                      },
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          // Natural height where there is room, shrunk to
+                          // fit where there is not — the panel below always
+                          // keeps a share.
+                          ConstrainedBox(
+                            constraints: BoxConstraints(
+                              maxHeight: constraints.maxHeight * 0.62,
+                            ),
+                            child: SkillWheel(
+                              families: widget.families,
+                              controller: _wheelController,
+                              activeCategoryIds: widget.activeCategoryIds,
+                              lockedCategoryIds: widget.treeLocks.keys.toSet(),
+                              initialSelected: isolated ? _sel : null,
+                              initialFocus: isolated ? _focus : 0,
+                              hideUnfocused: isolated,
+                              lockFamily: isolated,
+                              onChanged: (sel, focus) {
+                                final opens = sel != null && _sel == null;
+                                final closes = sel == null && _sel != null;
+                                setState(() {
+                                  if (sel != null && sel != _sel) {
+                                    _reportTreeOpened(sel);
+                                  }
+                                  _sel = sel;
+                                  _focus = focus;
+                                  if (sel != null) _treeIndex = sel;
+                                });
+                                if (opens || closes) {
+                                  _runTreeTransition(open: opens);
+                                }
+                              },
+                              // A node tapped on the focused tree is a step tapped.
+                              onNodeTap: _pickStep,
+                            ),
+                          ),
+                          Expanded(
+                              child:
+                                  // Edit and Done cross-fade the overview's
+                                  // panel: the list of progressions in, the
+                                  // performance sheet (below, in the stack)
+                                  // sliding away.
+                                  AnimatedSwitcher(
                             duration: const Duration(milliseconds: 260),
                             child: _editing
                                 ? _ProgressionsPanel(
@@ -962,12 +1065,10 @@ class _SkillWheelScreenState extends State<SkillWheelScreen> {
                                     : const SizedBox.shrink(
                                         key: ValueKey('sheet-room'),
                                       ),
-                          )
-                        : _focusedTree(
-                            family: family,
-                            lock: lock,
-                            bottomInset: bottomInset,
-                          ),
+                          )),
+                        ],
+                      ),
+                    ),
                   ),
                 ],
               ),
@@ -993,67 +1094,78 @@ class _SkillWheelScreenState extends State<SkillWheelScreen> {
               // draggable up to snap over it at the top of the page, and back
               // down to the resting view. Edit slides it off the bottom and
               // Done brings it back; while it is away it takes no touches.
-              if (family == null && widget.performance != null)
+              if ((family == null || _treeT.isAnimating) &&
+                  widget.performance != null)
                 IgnorePointer(
-                  ignoring: _editing,
-                  child: AnimatedSlide(
-                    offset: _editing ? const Offset(0, 1) : Offset.zero,
-                    duration: const Duration(milliseconds: 320),
-                    curve: Curves.easeOutCubic,
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        DraggableScrollableSheet(
-                          controller: _sheetController,
-                          initialChildSize: minFraction,
-                          minChildSize: minFraction,
-                          maxChildSize: 1.0,
-                          snap: true,
-                          builder: (context, scrollController) => DecoratedBox(
-                            decoration: const BoxDecoration(
-                              color: AppColors.bg,
-                              border: Border(
-                                top: BorderSide(color: AppColors.divider),
+                  ignoring: _editing || family != null,
+                  child: FadeTransition(
+                    opacity: ReverseAnimation(
+                      CurvedAnimation(
+                        parent: _treeT,
+                        curve: const Interval(0, 0.6, curve: Curves.easeOut),
+                      ),
+                    ),
+                    child: AnimatedSlide(
+                      offset: _editing ? const Offset(0, 1) : Offset.zero,
+                      duration: const Duration(milliseconds: 320),
+                      curve: Curves.easeOutCubic,
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          DraggableScrollableSheet(
+                            controller: _sheetController,
+                            initialChildSize: minFraction,
+                            minChildSize: minFraction,
+                            maxChildSize: 1.0,
+                            snap: true,
+                            builder: (context, scrollController) =>
+                                DecoratedBox(
+                              decoration: const BoxDecoration(
+                                color: AppColors.bg,
+                                border: Border(
+                                  top: BorderSide(color: AppColors.divider),
+                                ),
+                              ),
+                              child: InsightsPanel(
+                                overview: widget.performance!,
+                                workouts: widget.workouts,
+                                femaleFigure: widget.femaleFigure,
+                                now: widget.now ?? _openedAt,
+                                controller: scrollController,
+                                bottomInset: bottomInset,
+                                expanded: _sheetOpen,
+                                onToggle: () => _moveSheet(up: !_sheetOpen),
+                                activityKey: _activityKey,
                               ),
                             ),
-                            child: InsightsPanel(
-                              overview: widget.performance!,
-                              workouts: widget.workouts,
-                              femaleFigure: widget.femaleFigure,
-                              now: widget.now ?? _openedAt,
-                              controller: scrollController,
-                              bottomInset: bottomInset,
-                              expanded: _sheetOpen,
-                              onToggle: () => _moveSheet(up: !_sheetOpen),
-                              activityKey: _activityKey,
+                          ),
+                          // At rest the sheet shows trends only, so a bar
+                          // above the tab bar says what else is in it. It
+                          // fades out as the sheet rises.
+                          Positioned(
+                            left: 0,
+                            right: 0,
+                            bottom: MediaQuery.of(context).padding.bottom,
+                            child: ValueListenableBuilder<double>(
+                              valueListenable: _sheetLift,
+                              builder: (context, lift, child) {
+                                final opacity = (1 - lift * 4).clamp(0.0, 1.0);
+                                return IgnorePointer(
+                                  ignoring: opacity < 0.5,
+                                  child:
+                                      Opacity(opacity: opacity, child: child),
+                                );
+                              },
+                              child: InsightsStreakBar(
+                                workouts: widget.workouts,
+                                now: widget.now ?? _openedAt,
+                                onTap: () =>
+                                    _moveSheet(up: true, toActivity: true),
+                              ),
                             ),
                           ),
-                        ),
-                        // At rest the sheet shows trends only, so a bar
-                        // above the tab bar says what else is in it. It
-                        // fades out as the sheet rises.
-                        Positioned(
-                          left: 0,
-                          right: 0,
-                          bottom: MediaQuery.of(context).padding.bottom,
-                          child: ValueListenableBuilder<double>(
-                            valueListenable: _sheetLift,
-                            builder: (context, lift, child) {
-                              final opacity = (1 - lift * 4).clamp(0.0, 1.0);
-                              return IgnorePointer(
-                                ignoring: opacity < 0.5,
-                                child: Opacity(opacity: opacity, child: child),
-                              );
-                            },
-                            child: InsightsStreakBar(
-                              workouts: widget.workouts,
-                              now: widget.now ?? _openedAt,
-                              onTap: () =>
-                                  _moveSheet(up: true, toActivity: true),
-                            ),
-                          ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),
