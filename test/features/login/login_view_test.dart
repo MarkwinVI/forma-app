@@ -93,5 +93,17 @@ void main() {
     // It signs in an account that exists; there is no way to register.
     expect(find.textContaining('Create'), findsNothing);
     expect(find.textContaining('Sign up'), findsNothing);
+
+    // A tap too many lands outside the sheet and must not close it.
+    await tester.tapAt(const Offset(40, 40));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Sign in with email'), findsOneWidget);
+
+    // Cancel is the way out.
+    await tester.tap(find.text('Cancel'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Sign in with email'), findsNothing);
   }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 }

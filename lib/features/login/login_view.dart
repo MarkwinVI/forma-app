@@ -60,6 +60,10 @@ class _LoginViewState extends State<LoginView> {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      // Only Cancel closes it: a tap too many on the mark lands on the
+      // scrim, and would otherwise shut the sheet it just opened.
+      isDismissible: false,
+      enableDrag: false,
       backgroundColor: AppColors.surface,
       builder: (_) => _EmailSignInSheet(authService: _authService),
     );
@@ -368,6 +372,23 @@ class _EmailSignInSheetState extends State<_EmailSignInSheet> {
                         fontSize: 16,
                         fontWeight: FontWeight.w600,
                         color: Colors.white,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Pressable(
+                  onTap: _busy ? null : () => Navigator.of(context).pop(),
+                  semanticLabel: 'Cancel',
+                  child: Container(
+                    height: 44,
+                    alignment: Alignment.center,
+                    child: const Text(
+                      'Cancel',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w500,
+                        color: AppColors.textSecondary,
                       ),
                     ),
                   ),
