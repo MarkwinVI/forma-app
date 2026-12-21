@@ -1,14 +1,16 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../data/models/equipment_model.dart';
 import '../../data/models/training_program_model.dart';
+import '../progress/insights_metrics.dart';
+import '../progress/widgets/muscle_body_map.dart';
 import '../progress/widgets/skill_wheel.dart';
+import 'program_decisions.dart';
 
 /// The pictures on the loading screen that ends setup, one per decision:
-/// the splits compared and one picked, the equipment kept and the rest
-/// falling away, the five movement patterns levelling out, and the user's
+/// one body lit as each split in turn and left on the one picked, the
+/// equipment kept and the rest falling away, the five movement patterns levelling out, and the user's
 /// own skill wheel building itself.
 ///
 /// Each plays once from the moment it appears and then holds its last
@@ -17,7 +19,7 @@ import '../progress/widgets/skill_wheel.dart';
 
 /// The room every scene is given; the scenes draw at this size and scale
 /// down together on a screen too narrow for it.
-const buildingSceneSize = Size(320, 300);
+const buildingSceneSize = Size(320, 340);
 
 /// Runs a scene's clock and hands it the seconds since it appeared.
 class _SceneClock extends StatefulWidget {
@@ -90,189 +92,285 @@ class _Tick extends StatelessWidget {
 
 // ── 1. The split ────────────────────────────────────────────────────────────
 
-/// The three splits, each a pair of bodies with what its workouts train in
-/// blue. The highlight passes over all three and settles on [split].
+/// One body, front and back, in the drawing Insights uses. Its muscles
+/// light up as each split in turn — what the two kinds of workout train —
+/// and stay on [split]. Nothing here looks like a choice to tap.
 class SplitScene extends StatelessWidget {
   final TrainingProgramType split;
 
-  /// The female figures instead of the male ones, as on Insights.
+  /// The female figure instead of the male one, as on Insights.
   final bool female;
 
   const SplitScene({super.key, required this.split, this.female = false});
 
-  static const _landsAt = 2.1;
+  static const _showsAt = [0.7, 1.45, 2.2];
+  static const _landsAt = 2.95;
+  static const _fade = 0.25;
 
-  static const _options = [
-    (TrainingProgramType.fullBody, 'Full body', 'full_front', 'full_back'),
-    (TrainingProgramType.pushPull, 'Push / pull', 'push', 'pull'),
-    (TrainingProgramType.upperLower, 'Upper / lower', 'upper', 'lower'),
+  static const _upper = {
+    InsightMuscle.lats,
+    InsightMuscle.shoulders,
+    InsightMuscle.chest,
+    InsightMuscle.abdominals,
+    InsightMuscle.biceps,
+    InsightMuscle.triceps,
+    InsightMuscle.upperBack,
+    InsightMuscle.forearms,
+    InsightMuscle.lowerBack,
+  };
+  static const _lower = {
+    InsightMuscle.quads,
+    InsightMuscle.glutes,
+    InsightMuscle.hamstrings,
+    InsightMuscle.calves,
+  };
+  static const _push = {
+    InsightMuscle.chest,
+    InsightMuscle.shoulders,
+    InsightMuscle.triceps,
+    InsightMuscle.quads,
+  };
+  static const _pull = {
+    InsightMuscle.lats,
+    InsightMuscle.upperBack,
+    InsightMuscle.biceps,
+    InsightMuscle.forearms,
+    InsightMuscle.lowerBack,
+    InsightMuscle.glutes,
+    InsightMuscle.hamstrings,
+  };
+
+  /// Each split, with what its front figure and its back figure light.
+  static final _options = [
+    (
+      TrainingProgramType.fullBody,
+      'Full body',
+      _levels({..._upper, ..._lower}),
+      _levels({..._upper, ..._lower}),
+    ),
+    (
+      TrainingProgramType.pushPull,
+      'Push / pull',
+      _levels(_push),
+      _levels(_pull)
+    ),
+    (
+      TrainingProgramType.upperLower,
+      'Upper / lower',
+      _levels(_upper),
+      _levels(_lower),
+    ),
   ];
 
-  /// How lit option [index] is at [t]: the passing highlight, or the one
-  /// that stays.
-  double _lit(int index, bool chosen, double t) {
-    final passes = 0.75 + index * 0.45;
-    final passing = _along(t, passes, 0.1, Curves.linear) -
-        _along(t, passes + 0.4, 0.1, Curves.linear);
-    return chosen && t >= _landsAt
-        ? _along(t, _landsAt, 0.15, Curves.linear)
-        : passing;
-  }
+  static Map<InsightMuscle, int> _levels(Set<InsightMuscle> lit) =>
+      {for (final muscle in lit) muscle: 4};
 
   @override
   Widget build(BuildContext context) {
+    final chosen = _options.indexWhere((option) => option.$1 == split);
     return _SceneClock(
-      seconds: 3,
-      builder: (t) => Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          for (final (index, option) in _options.indexed) ...[
-            if (index > 0) const SizedBox(height: 10),
-            _card(option, index, t),
+      seconds: 3.6,
+      builder: (t) {
+        final arrive = _along(t, 0.25, 0.5);
+        return Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Opacity(
+              opacity: arrive,
+              child: Transform.scale(
+                scale: 0.94 + 0.06 * arrive,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _figure(BodySide.front, chosen, t),
+                    const SizedBox(width: 18),
+                    _figure(BodySide.back, chosen, t),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 22),
+            SizedBox(height: 44, child: _name(chosen, t)),
           ],
+        );
+      },
+    );
+  }
+
+  /// One side of the body. Every lighting is a whole picture, so each new
+  /// one fades in over the last and covers it; the chosen one comes back
+  /// on top at the end.
+  Widget _figure(BodySide side, int chosen, double t) {
+    Map<InsightMuscle, int> lit(int index) =>
+        side == BodySide.front ? _options[index].$3 : _options[index].$4;
+    final layers = <(Map<InsightMuscle, int>, double)>[
+      (const {}, 1.0),
+      for (var i = 0; i < _options.length; i++)
+        (lit(i), _along(t, _showsAt[i], _fade, Curves.linear)),
+      (lit(chosen), _along(t, _landsAt, _fade, Curves.linear)),
+    ];
+    // Nothing under a picture that is fully in can be seen.
+    final from = layers.lastIndexWhere((layer) => layer.$2 >= 1);
+    return SizedBox(
+      width: 150,
+      height: 150 / MuscleBodyMap.aspectRatio,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          for (final (levels, opacity) in layers.skip(from))
+            if (opacity > 0)
+              Opacity(
+                opacity: opacity,
+                child: MuscleBodyMap(
+                  side: side,
+                  female: female,
+                  levels: levels,
+                  background: AppColors.bg,
+                ),
+              ),
         ],
       ),
     );
   }
 
-  Widget _card(
-    (TrainingProgramType, String, String, String) option,
-    int index,
-    double t,
-  ) {
-    final (type, name, first, second) = option;
-    final chosen = type == split;
-    final lit = _lit(index, chosen, t);
-    final fade = chosen ? 0.0 : _along(t, _landsAt, 0.35);
-    final bump = chosen
-        ? _along(t, _landsAt, 0.15) - _along(t, _landsAt + 0.15, 0.3)
-        : 0.0;
-
-    Widget figure(String name) => SvgPicture.asset(
-          'assets/splits/${female ? 'female' : 'male'}_$name.svg',
-          width: 43,
-          height: 74,
-        );
-
-    return Opacity(
-      opacity: 1 - 0.6 * fade,
-      child: Transform.scale(
-        scale: 1 + 0.05 * bump,
-        child: Container(
-          width: 320,
-          height: 90,
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          decoration: BoxDecoration(
-            color: Color.lerp(
-              AppColors.surface,
-              Color.alphaBlend(AppColors.accentSoft, AppColors.surface),
-              lit,
-            ),
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(
-              width: 2,
-              color: Color.lerp(
-                Colors.white.withValues(alpha: 0.08),
-                AppColors.accentPrimary,
-                lit,
-              )!,
-            ),
-          ),
-          child: Row(
-            children: [
-              figure(first),
-              const SizedBox(width: 8),
-              figure(second),
-              const SizedBox(width: 16),
-              Expanded(
+  /// The split being shown, by name; the chosen one lands with its check.
+  Widget _name(int chosen, double t) {
+    const style = TextStyle(
+      fontSize: 20,
+      fontWeight: FontWeight.w700,
+      letterSpacing: -0.3,
+    );
+    final landed = _along(t, _landsAt + 0.2, 0.4, Curves.easeOutBack);
+    return Stack(
+      alignment: Alignment.center,
+      children: [
+        for (var i = 0; i < _options.length; i++)
+          () {
+            final until = i + 1 < _showsAt.length ? _showsAt[i + 1] : _landsAt;
+            final shown = _along(t, _showsAt[i], _fade);
+            final gone = _along(t, until, 0.2, Curves.easeIn);
+            return Opacity(
+              opacity: (shown - gone).clamp(0.0, 1.0),
+              child: Transform.translate(
+                offset: Offset(0, 8 * (1 - shown) - 8 * gone),
                 child: Text(
-                  name,
+                  _options[i].$2,
                   maxLines: 1,
-                  style: const TextStyle(
-                    fontSize: 19,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: -0.3,
-                    color: AppColors.textPrimary,
-                  ),
+                  style: style.copyWith(color: AppColors.textSecondary),
                 ),
               ),
-              if (chosen) _Tick(size: 28, t: t, at: _landsAt + 0.15),
-            ],
+            );
+          }(),
+        if (landed > 0)
+          Opacity(
+            opacity: landed.clamp(0.0, 1.0),
+            child: Transform.scale(
+              scale: 0.8 + 0.2 * landed,
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(10, 9, 18, 9),
+                decoration: BoxDecoration(
+                  color: AppColors.surface,
+                  borderRadius: BorderRadius.circular(99),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const _Tick(size: 24, t: 1, at: 0),
+                    const SizedBox(width: 10),
+                    Text(
+                      _options[chosen].$2,
+                      maxLines: 1,
+                      style: style.copyWith(color: AppColors.textPrimary),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           ),
-        ),
-      ),
+      ],
     );
   }
 }
 
 // ── 2. The equipment ────────────────────────────────────────────────────────
 
-/// One tile of the equipment scene: something to train with, and whether
-/// the user has it.
+/// What becomes of a tile: the user has it, the program still wants it, or
+/// the program does without it.
+enum EquipmentTileState { kept, needed, dropped }
+
+/// One tile of the equipment scene: something to train with, pictured as
+/// it is on the equipment question.
 class EquipmentTile {
   final String label;
 
-  /// Stroke paths on a 24-unit grid.
-  final String icon;
-  final bool kept;
+  /// The photo; null for bodyweight, which is drawn as the body itself.
+  final String? asset;
+  final EquipmentTileState state;
 
-  const EquipmentTile(this.label, this.icon, {required this.kept});
+  const EquipmentTile(this.label, this.asset, this.state);
+
+  bool get kept => state == EquipmentTileState.kept;
 }
 
-const _bodyweightIcon = 'M14 4.5a2 2 0 1 1-4 0a2 2 0 1 1 4 0'
-    'M12 8v7M6 10h12M12 15l-3.5 6M12 15l3.5 6';
-const _machinesIcon = 'M5 21V3h14v18M5 21h14M9 11h6M9 14h6M9 17h6M12 3v8';
+/// Gym kit to fill free places with, heaviest first: what a bodyweight
+/// program most plainly does without.
+const _spare = [
+  EquipmentItem.barbell,
+  EquipmentItem.dumbbells,
+  EquipmentItem.kettlebell,
+  EquipmentItem.weightVest,
+  EquipmentItem.bands,
+  EquipmentItem.parallettes,
+  EquipmentItem.rings,
+  EquipmentItem.dipBars,
+  EquipmentItem.pullUpBar,
+];
 
-String _iconFor(EquipmentItem item) => switch (item) {
-      EquipmentItem.pullUpBar => 'M3 5h18M6 5v15M18 5v15',
-      EquipmentItem.dipBars => 'M4 8h6M14 8h6M7 8v12M17 8v12M4 20h6M14 20h6',
-      EquipmentItem.barbell => 'M2 12h20M6 7v10M9 9v6M18 7v10M15 9v6',
-      EquipmentItem.dumbbells =>
-        'M9 12h6M6.5 8v8M9 9v6M17.5 8v8M15 9v6M4 10.5v3M20 10.5v3',
-      EquipmentItem.kettlebell =>
-        'M8.3 10.3L9 4.5h6l.7 5.8M18 15a6 6 0 1 1-12 0a6 6 0 1 1 12 0',
-      EquipmentItem.rings =>
-        'M7 3v8M17 3v8M10.5 14.5a3.5 3.5 0 1 1-7 0a3.5 3.5 0 1 1 7 0'
-            'M20.5 14.5a3.5 3.5 0 1 1-7 0a3.5 3.5 0 1 1 7 0',
-      EquipmentItem.parallettes => 'M3 9h18M6 9v9M18 9v9M3.5 18h5M15.5 18h5',
-      EquipmentItem.bands => 'M12 3c3 0 4 4 4 9s-1 9-4 9-4-4-4-9 1-9 4-9z',
-      EquipmentItem.weightVest =>
-        'M8 3v3a4 4 0 0 0 8 0V3M8 3H5v18h14V3h-3M8.5 13h7M8.5 16.5h7',
-    };
-
-/// The four tiles for an answer: what the user trains with, then — while
-/// there is room — the gym kit the program does without. Bodyweight stands
-/// in where they have nothing, or one thing, so something is always kept.
+/// The tiles for an answer. Everything the user has is kept — four large
+/// tiles while it fits, rows of three smaller ones past that — and free
+/// places hold gym kit that drops away. With nothing at all, bodyweight is
+/// what is kept; where the pulling work still wants a bar, the bar stays
+/// and says so. A full gym shows the four the program leans on.
 List<EquipmentTile> equipmentTiles(EquipmentAnswer equipment) {
-  EquipmentTile tile(EquipmentItem item, {required bool kept}) => EquipmentTile(
+  EquipmentTile tile(EquipmentItem item, EquipmentTileState state) =>
+      EquipmentTile(
         item == EquipmentItem.bands ? 'Bands' : item.label,
-        _iconFor(item),
-        kept: kept,
+        item.asset,
+        state,
       );
-  const machines = EquipmentTile('Machines', _machinesIcon, kept: true);
 
   if (equipment.kind == SetupEquipment.fullGym) {
     return [
-      tile(EquipmentItem.pullUpBar, kept: true),
-      tile(EquipmentItem.dipBars, kept: true),
-      tile(EquipmentItem.barbell, kept: true),
-      machines,
+      for (final item in const [
+        EquipmentItem.barbell,
+        EquipmentItem.dumbbells,
+        EquipmentItem.pullUpBar,
+        EquipmentItem.dipBars,
+      ])
+        tile(item, EquipmentTileState.kept),
     ];
   }
 
-  final owned = equipment.isSome ? equipment.items : const <EquipmentItem>{};
-  return [
-    for (final item in owned) tile(item, kept: true),
-    if (owned.length < 2)
-      const EquipmentTile('Bodyweight', _bodyweightIcon, kept: true),
-    if (!owned.contains(EquipmentItem.barbell))
-      tile(EquipmentItem.barbell, kept: false),
-    const EquipmentTile('Machines', _machinesIcon, kept: false),
-    if (!owned.contains(EquipmentItem.dumbbells))
-      tile(EquipmentItem.dumbbells, kept: false),
-    if (!owned.contains(EquipmentItem.kettlebell))
-      tile(EquipmentItem.kettlebell, kept: false),
-  ].take(4).toList();
+  final owned = equipment.isSome
+      ? (equipment.items.toList()..sort((a, b) => a.index - b.index))
+      : const <EquipmentItem>[];
+  final places = owned.length <= 4 ? 4 : (owned.length + 2) ~/ 3 * 3;
+  final tiles = [
+    if (owned.isEmpty)
+      const EquipmentTile('Bodyweight', null, EquipmentTileState.kept),
+    for (final item in owned) tile(item, EquipmentTileState.kept),
+  ];
+  final wantsBar = needsABar(equipment) && tiles.length < places;
+  if (wantsBar) {
+    tiles.add(tile(EquipmentItem.pullUpBar, EquipmentTileState.needed));
+  }
+  for (final item in _spare) {
+    if (tiles.length >= places) break;
+    if (owned.contains(item)) continue;
+    if (wantsBar && item == EquipmentItem.pullUpBar) continue;
+    tiles.add(tile(item, EquipmentTileState.dropped));
+  }
+  return tiles;
 }
 
 /// What the user has gets its check; what they do not falls off the page.
@@ -283,84 +381,156 @@ class EquipmentScene extends StatelessWidget {
 
   static const _leave = Cubic(0.6, -0.3, 0.8, 0.5);
 
+  /// Bodyweight, pictured: the whole body lit.
+  static final _allLit = {
+    for (final muscle in InsightMuscle.values) muscle: 4,
+  };
+
   @override
   Widget build(BuildContext context) {
     final tiles = equipmentTiles(equipment);
+    final small = tiles.length > 4;
+    final side = small ? 100.0 : 150.0;
+    final gap = small ? 10.0 : 12.0;
+    final columns = small ? 3 : 2;
+    // Checks first, in reading order; then what leaves.
+    final staying =
+        tiles.where((tile) => tile.state != EquipmentTileState.dropped);
+    final order = [
+      ...staying,
+      ...tiles.where((tile) => tile.state == EquipmentTileState.dropped),
+    ];
     return ClipRect(
       child: _SceneClock(
         seconds: 3.4,
-        builder: (t) {
-          var keptBefore = 0, goneBefore = 0;
-          final children = <Widget>[
-            for (final tile in tiles)
-              tile.kept
-                  ? _tile(tile, t, at: 0.9 + 0.4 * keptBefore++)
-                  : _falling(tile, t, goneBefore++),
-          ];
-          return Center(
-            child: SizedBox(
-              width: 290,
-              child: Wrap(spacing: 14, runSpacing: 14, children: children),
+        builder: (t) => Center(
+          child: SizedBox(
+            width: columns * side + (columns - 1) * gap,
+            child: Wrap(
+              spacing: gap,
+              runSpacing: gap,
+              children: [
+                for (final tile in tiles)
+                  _placed(
+                    tile,
+                    t,
+                    at: 0.8 + order.indexOf(tile) * (small ? 0.16 : 0.4),
+                    odd: order.indexOf(tile).isOdd,
+                    small: small,
+                  ),
+              ],
             ),
-          );
-        },
-      ),
-    );
-  }
-
-  Widget _falling(EquipmentTile tile, double t, int order) {
-    final gone = _along(t, 1.65 + order * 0.35, 0.7, _leave);
-    return Opacity(
-      opacity: (1 - gone).clamp(0.0, 1.0),
-      child: Transform.translate(
-        offset: Offset(0, 150 * gone),
-        child: Transform.rotate(
-          angle: (order.isEven ? -0.24 : 0.24) * gone,
-          child: _tile(tile, t),
+          ),
         ),
       ),
     );
   }
 
-  Widget _tile(EquipmentTile tile, double t, {double? at}) {
+  Widget _placed(
+    EquipmentTile tile,
+    double t, {
+    required double at,
+    required bool odd,
+    required bool small,
+  }) {
+    final body = _tile(tile, t, at: at, small: small);
+    switch (tile.state) {
+      case EquipmentTileState.kept:
+        final bump = _along(t, at, 0.2) - _along(t, at + 0.2, 0.3);
+        return Transform.scale(scale: 1 + 0.07 * bump, child: body);
+      case EquipmentTileState.needed:
+        return body;
+      case EquipmentTileState.dropped:
+        final gone = _along(t, at - 0.35, 0.7, _leave);
+        return Opacity(
+          opacity: (1 - gone).clamp(0.0, 1.0),
+          child: Transform.translate(
+            offset: Offset(0, 150 * gone),
+            child: Transform.rotate(
+              angle: (odd ? 0.24 : -0.24) * gone,
+              child: body,
+            ),
+          ),
+        );
+    }
+  }
+
+  Widget _tile(
+    EquipmentTile tile,
+    double t, {
+    required double at,
+    required bool small,
+  }) {
+    final picture = small ? const Size(62, 46) : const Size(104, 78);
+    final asset = tile.asset;
     return Container(
-      width: 138,
-      height: 118,
+      width: small ? 100 : 150,
+      height: small ? 100 : 140,
       decoration: BoxDecoration(
         color: AppColors.surface,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(small ? 16 : 20),
       ),
       child: Stack(
         children: [
           Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                SvgPicture.string(
-                  '<svg viewBox="0 0 24 24" fill="none" stroke="#F7F7F8" '
-                  'stroke-width="1.8" stroke-linecap="round" '
-                  'stroke-linejoin="round"><path d="${tile.icon}"/></svg>',
-                  width: 34,
-                  height: 34,
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  tile.label,
-                  maxLines: 1,
-                  style: const TextStyle(
-                    fontSize: 14.5,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.textPrimary,
+            child: Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SizedBox.fromSize(
+                    size: picture,
+                    child: asset == null
+                        ? MuscleBodyMap(side: BodySide.front, levels: _allLit)
+                        : Image.asset(
+                            asset,
+                            fit: BoxFit.contain,
+                            excludeFromSemantics: true,
+                          ),
                   ),
-                ),
-              ],
+                  SizedBox(height: small ? 6 : 10),
+                  Text(
+                    tile.label,
+                    maxLines: 1,
+                    style: TextStyle(
+                      fontSize: small ? 12.5 : 14.5,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
-          if (at != null)
+          if (tile.state == EquipmentTileState.kept)
             Positioned(
-              right: 10,
-              top: 10,
-              child: _Tick(size: 24, t: t, at: at),
+              right: 8,
+              top: 8,
+              child: _Tick(size: small ? 20 : 24, t: t, at: at),
+            ),
+          if (tile.state == EquipmentTileState.needed)
+            Positioned(
+              left: 8,
+              top: 8,
+              child: Transform.scale(
+                scale: _along(t, at, 0.35, Curves.easeOutBack),
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: AppColors.surface3,
+                    borderRadius: BorderRadius.circular(99),
+                  ),
+                  child: const Text(
+                    'You’ll need',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                ),
+              ),
             ),
         ],
       ),

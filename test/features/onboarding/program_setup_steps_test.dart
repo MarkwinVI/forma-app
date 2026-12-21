@@ -174,8 +174,8 @@ void main() {
     await tester.tap(find.byIcon(Icons.remove_rounded).at(3));
     await tester.pump();
     expect(find.text('0 kg'), findsOneWidget);
-    expect(find.text('Build my program'), findsOneWidget);
-    await tester.tap(find.text('Build my program'));
+    expect(find.text('Build program'), findsOneWidget);
+    await tester.tap(find.text('Build program'));
     await tester.pumpAndSettle();
 
     expect(result, isNotNull);
@@ -197,10 +197,16 @@ void main() {
     expect(result!.toMap()['equipment'], 'some');
     expect(result!.toMap()['equipment_items'], ['dumbbells', 'barbell']);
 
-    // The decisions play out, then stand as a list; Continue is the only
-    // way on.
+    // The decisions play out, then the program is said in one message;
+    // Continue is the only way on.
     expect(find.text('Your program is ready'), findsOneWidget);
-    expect(find.text('Full-body training, 3 days a week'), findsOneWidget);
+    expect(
+      find.textContaining(
+        'You train 3 days a week, so we chose a full-body split.',
+        findRichText: true,
+      ),
+      findsOneWidget,
+    );
     await tester.tap(find.text('Continue'));
     await tester.pumpAndSettle();
 
@@ -243,7 +249,7 @@ void main() {
     // No weights: the squat question is bodyweight reps.
     expect(find.text('Bodyweight squats'), findsOneWidget);
     expect(find.text('Barbell squat'), findsNothing);
-    await tester.tap(find.text('Build my program'));
+    await tester.tap(find.text('Build program'));
     await tester.pumpAndSettle();
 
     expect(result!.split, TrainingProgramType.pushPull);
@@ -295,7 +301,7 @@ void main() {
     expect(find.text('165'), findsOneWidget);
     await tester.tap(find.text('Continue'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Build my program'));
+    await tester.tap(find.text('Build program'));
     await tester.pumpAndSettle();
 
     // Canonical storage stays in kilograms.

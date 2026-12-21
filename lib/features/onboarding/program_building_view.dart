@@ -4,6 +4,7 @@ import 'package:flutter/services.dart' show HapticFeedback;
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/loading_indicator.dart';
 import '../../core/widgets/polished.dart';
+import '../../core/widgets/type_led.dart';
 import '../../data/services/analytics_service.dart';
 import '../progress/skill_wheel_bundle.dart';
 import 'program_building_scenes.dart';
@@ -11,8 +12,8 @@ import 'program_decisions.dart';
 import 'program_setup_steps.dart';
 
 /// What the user watches while their program is saved: the four decisions
-/// behind it, one at a time, each with its picture — and then the same
-/// four, ticked off, with the headings turned into outcomes.
+/// behind it, one at a time, each the page's title with its picture under
+/// it — and then the whole program said once, in two sentences.
 ///
 /// Every decision stays up long enough to read; a tap anywhere moves on
 /// sooner. The last one draws the user's own skill wheel, so it waits for
@@ -192,36 +193,17 @@ class _ProgramBuildingViewState extends State<ProgramBuildingView>
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 const SizedBox(height: 18),
-                // The segments fold away at the end, and the title rises
-                // into their place.
+                // The segments fold away at the end.
                 AnimatedContainer(
                   duration: _time(450),
                   curve: Curves.easeOutCubic,
-                  height: _ready || _still! ? 0 : 42,
+                  height: _ready || _still! ? 0 : 30,
                   padding: const EdgeInsets.symmetric(horizontal: 22),
                   alignment: Alignment.topCenter,
                   child: AnimatedOpacity(
                     duration: _time(200),
                     opacity: _ready || _still! ? 0 : 1,
                     child: ExcludeSemantics(child: _segments()),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 22),
-                  child: Semantics(
-                    header: true,
-                    liveRegion: true,
-                    child: _swap(
-                      duration: _time(400),
-                      child: Text(
-                        _ready
-                            ? 'Your program is ready'
-                            : 'Building your program',
-                        key: ValueKey(_ready),
-                        style: _titleStyle,
-                        textScaler: _timedScaler(context),
-                      ),
-                    ),
                   ),
                 ),
                 Expanded(
@@ -237,9 +219,27 @@ class _ProgramBuildingViewState extends State<ProgramBuildingView>
                     child: _ready
                         ? _summary()
                         : _still!
-                            ? const Center(
-                                key: ValueKey('waiting'),
-                                child: LoadingIndicator(),
+                            ? Padding(
+                                key: const ValueKey('waiting'),
+                                padding:
+                                    const EdgeInsets.fromLTRB(22, 24, 22, 0),
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    Semantics(
+                                      header: true,
+                                      liveRegion: true,
+                                      child: const Text(
+                                        'Building your program',
+                                        style: _titleStyle,
+                                      ),
+                                    ),
+                                    const Expanded(
+                                      child: Center(child: LoadingIndicator()),
+                                    ),
+                                  ],
+                                ),
                               )
                             : LayoutBuilder(
                                 key: const ValueKey('building'),
@@ -308,14 +308,15 @@ class _ProgramBuildingViewState extends State<ProgramBuildingView>
   }
 
   /// The words on screen for only a few seconds grow with the text size up
-  /// to where they still fit beside their picture. The summary says all of
-  /// it again, at full size and for as long as it takes to read.
+  /// to where they still fit above their picture.
   TextScaler _timedScaler(BuildContext context) =>
       MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.4);
 
-  static const _padding = EdgeInsets.fromLTRB(22, 30, 22, 24);
+  static const _padding = EdgeInsets.fromLTRB(22, 0, 22, 24);
+  static const _eyebrowGap = 10.0;
+  static const _sceneGap = 26.0;
 
-  /// The height left for the scene once the words under it have theirs: a
+  /// The height left for the scene once the words above it have theirs: a
   /// short screen shrinks the picture, never pushes the words off it.
   double _sceneHeight(
     BoxConstraints constraints,
@@ -326,19 +327,22 @@ class _ProgramBuildingViewState extends State<ProgramBuildingView>
       text: TextSpan(
         style: DefaultTextStyle.of(context).style,
         children: [
-          TextSpan(text: '${decision.working}\n', style: _workingStyle),
+          TextSpan(text: 'BUILDING YOUR PROGRAM\n', style: _eyebrowStyle),
+          TextSpan(text: '${decision.working}\n', style: _titleStyle),
           TextSpan(text: decision.why, style: _whyStyle),
         ],
       ),
       textDirection: TextDirection.ltr,
       textScaler: scaler,
     )..layout(maxWidth: constraints.maxWidth - _padding.horizontal);
-    final words = painter.height + 6 + 22;
+    final words = painter.height + _eyebrowGap + 10 + _sceneGap;
     painter.dispose();
     return (constraints.maxHeight - _padding.vertical - words)
-        .clamp(110.0, buildingSceneSize.height);
+        .clamp(110.0, double.infinity);
   }
 
+  /// One decision: what is being built as a small label, the decision as
+  /// the page's title with its reason, and the picture in what is left.
   Widget _building(BuildContext context, BoxConstraints constraints) {
     final decision = _decisions[_step];
     final scaler = _timedScaler(context);
@@ -347,6 +351,32 @@ class _ProgramBuildingViewState extends State<ProgramBuildingView>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          Text(
+            'BUILDING YOUR PROGRAM',
+            style: _eyebrowStyle,
+            textScaler: scaler,
+          ),
+          const SizedBox(height: _eyebrowGap),
+          _swap(
+            child: Column(
+              key: ValueKey('words-$_step'),
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Semantics(
+                  header: true,
+                  liveRegion: true,
+                  child: Text(
+                    decision.working,
+                    style: _titleStyle,
+                    textScaler: scaler,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Text(decision.why, style: _whyStyle, textScaler: scaler),
+              ],
+            ),
+          ),
+          const SizedBox(height: _sceneGap),
           ExcludeSemantics(
             child: IgnorePointer(
               child: _swap(
@@ -355,35 +385,21 @@ class _ProgramBuildingViewState extends State<ProgramBuildingView>
                 child: SizedBox(
                   key: ValueKey('scene-$_step'),
                   height: _sceneHeight(constraints, decision, scaler),
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    // Drawn to size like an illustration; the words that
-                    // matter are under it, and those do scale.
-                    child: MediaQuery.withNoTextScaling(
-                      child: SizedBox.fromSize(
-                        size: buildingSceneSize,
-                        child: _scene(),
+                  child: Center(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      // Drawn to size like an illustration; the words that
+                      // matter are above it, and those do scale.
+                      child: MediaQuery.withNoTextScaling(
+                        child: SizedBox.fromSize(
+                          size: buildingSceneSize,
+                          child: _scene(),
+                        ),
                       ),
                     ),
                   ),
                 ),
               ),
-            ),
-          ),
-          const SizedBox(height: 22),
-          _swap(
-            child: Column(
-              key: ValueKey('words-$_step'),
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  decision.working,
-                  style: _workingStyle,
-                  textScaler: scaler,
-                ),
-                const SizedBox(height: 6),
-                Text(decision.why, style: _whyStyle, textScaler: scaler),
-              ],
             ),
           ),
         ],
@@ -405,75 +421,89 @@ class _ProgramBuildingViewState extends State<ProgramBuildingView>
     };
   }
 
-  /// The four decisions again, as outcomes.
+  /// The program in one message: what the user told us and what came of
+  /// it, with their own answers as the bright words.
   Widget _summary() {
+    final result = widget.result;
     return SingleChildScrollView(
       key: const ValueKey('summary'),
-      padding: const EdgeInsets.fromLTRB(22, 34, 22, 24),
+      padding: const EdgeInsets.fromLTRB(26, 34, 26, 24),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          for (final (index, decision) in _decisions.indexed) ...[
-            if (index > 0) const SizedBox(height: 22),
-            MergeSemantics(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
+          Container(
+            width: 52,
+            height: 52,
+            alignment: Alignment.center,
+            decoration: const BoxDecoration(
+              color: AppColors.greenSoft,
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(
+              Icons.check_rounded,
+              size: 30,
+              color: AppColors.green,
+            ),
+          ),
+          const SizedBox(height: 26),
+          Semantics(
+            header: true,
+            liveRegion: true,
+            child: const Text('Your program is ready', style: _titleStyle),
+          ),
+          for (final (index, sentence) in programMessage(result).indexed) ...[
+            SizedBox(height: index == 0 ? 26 : 18),
+            Text.rich(
+              TextSpan(
                 children: [
-                  Container(
-                    width: 28,
-                    height: 28,
-                    alignment: Alignment.center,
-                    decoration: const BoxDecoration(
-                      color: AppColors.greenSoft,
-                      shape: BoxShape.circle,
+                  for (final part in sentence)
+                    TextSpan(
+                      text: part.text,
+                      style: part.bright ? _brightStyle : null,
                     ),
-                    child: const Icon(
-                      Icons.check_rounded,
-                      size: 17,
-                      color: AppColors.green,
-                    ),
-                  ),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.only(top: 2),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Text(
-                            decision.done,
-                            style: const TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: -0.3,
-                              height: 1.3,
-                              color: AppColors.textPrimary,
-                            ),
-                          ),
-                          const SizedBox(height: 5),
-                          Text(decision.why, style: _whyStyle),
-                        ],
-                      ),
-                    ),
-                  ),
                 ],
               ),
+              style: _messageStyle,
             ),
           ],
+          if (needsABar(result.equipment)) ...[
+            const SizedBox(height: 18),
+            const Text(
+              'You will need a bar for pull-ups and rows.',
+              style: _whyStyle,
+            ),
+          ],
+          const SizedBox(height: 22),
+          const Text(
+            'Built on proven training principles.',
+            style: TextStyle(
+              fontSize: 14.5,
+              height: 1.45,
+              color: AppColors.textMuted,
+            ),
+          ),
         ],
       ),
     );
   }
 
-  static const _workingStyle = TextStyle(
-    fontSize: 26,
-    fontWeight: FontWeight.w700,
+  static final _eyebrowStyle = monoStyle();
+
+  static const _messageStyle = TextStyle(
+    fontSize: 23,
+    fontWeight: FontWeight.w500,
     letterSpacing: -0.4,
-    height: 1.25,
+    height: 1.38,
+    color: AppColors.textMuted,
+  );
+
+  static const _brightStyle = TextStyle(
+    fontWeight: FontWeight.w700,
     color: AppColors.textPrimary,
   );
 
   static const _whyStyle = TextStyle(
-    fontSize: 15,
+    fontSize: 15.5,
     height: 1.45,
     color: AppColors.textSecondary,
   );

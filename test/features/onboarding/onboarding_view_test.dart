@@ -246,7 +246,7 @@ void main() {
 
     // Step 8: starting strength, and the one save for the whole flow.
     expect(find.text('Where are you starting?'), findsOneWidget);
-    await next(tester, 'Build my program');
+    await next(tester, 'Build program');
 
     expect(savedProfile!.userId, 'user');
     expect(savedProfile!.archetype, 'technician');
@@ -258,7 +258,7 @@ void main() {
     expect(savedProgram!.daysPerWeek, 3);
     expect(savedProgram!.bodyweightKg, 80);
     // The decisions behind the program, one at a time; a tap moves on.
-    expect(find.text('Building your program'), findsOneWidget);
+    expect(find.text('BUILDING YOUR PROGRAM'), findsOneWidget);
     expect(find.text('Choosing your training split'), findsOneWidget);
     for (final heading in [
       'Adapting to your equipment',
@@ -272,7 +272,10 @@ void main() {
     await tester.tapAt(const Offset(195, 400));
     await tester.pumpAndSettle();
     expect(find.text('Your program is ready'), findsOneWidget);
-    expect(find.text('Built for your gym'), findsOneWidget);
+    expect(
+      find.textContaining('fits your gym', findRichText: true),
+      findsOneWidget,
+    );
     // The flow ends on the map the answers drew.
     await next(tester, 'Continue');
     expect(find.text('See yourself get stronger'), findsOneWidget);
@@ -301,17 +304,17 @@ void main() {
     await tester.tap(find.text('0'));
     await tester.pump();
     await next(tester, 'Continue');
-    await next(tester, 'Build my program');
-    expect(find.text('Building your program'), findsOneWidget);
+    await next(tester, 'Build program');
+    expect(find.text('BUILDING YOUR PROGRAM'), findsOneWidget);
 
     await tester.pump(const Duration(milliseconds: 200));
     await tester.pump(const Duration(milliseconds: 900));
     expect(find.text('Where are you starting?'), findsOneWidget);
-    expect(find.text('Building your program'), findsNothing);
+    expect(find.text('BUILDING YOUR PROGRAM'), findsNothing);
 
     await tester.tap(find.text('Retry'));
     await tester.pump();
-    expect(find.text('Building your program'), findsOneWidget);
+    expect(find.text('BUILDING YOUR PROGRAM'), findsOneWidget);
     await tester.pumpAndSettle();
     expect(find.text('Your program is ready'), findsOneWidget);
     expect(saves, 2);

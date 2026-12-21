@@ -535,7 +535,7 @@ class _OnboardingViewState extends State<OnboardingView> {
     if (question == null) return _isLast && _saving ? 'Saving…' : 'Continue';
     if (_setup.showingDipTip) return 'Got it';
     if (!_setup.answered(question)) return _setup.holdLabel(question);
-    if (_isLast) return 'Build my program';
+    if (_isLast) return 'Build program';
     return 'Continue';
   }
 
@@ -1043,6 +1043,9 @@ class _OnboardingViewState extends State<OnboardingView> {
     color: AppColors.textMuted,
   );
 
+  static final _choiceSelectedFill =
+      Color.alphaBlend(AppColors.accentSoft, AppColors.bg);
+
   Widget _choiceRow(
     List<_Choice> choices,
     String? selected,
@@ -1060,8 +1063,11 @@ class _OnboardingViewState extends State<OnboardingView> {
                 duration: const Duration(milliseconds: 150),
                 height: 48,
                 decoration: BoxDecoration(
+                  // Opaque at both ends: easing from a solid fill to a
+                  // see-through one passes through a bright half-blue, which
+                  // reads as a flash on every tap.
                   color: selected == choices[i].id
-                      ? AppColors.accentSoft
+                      ? _choiceSelectedFill
                       : AppColors.surface,
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(
