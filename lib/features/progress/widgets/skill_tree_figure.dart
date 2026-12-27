@@ -377,6 +377,10 @@ class _TreePainter extends CustomPainter {
   /// edges the dotted lines between levels run.
   static const _levelEdge = 10.0;
 
+  /// The least room a level's name is written in: about three letters
+  /// and the mark that it was cut.
+  static const _leastLevelName = 28.0;
+
   /// A step still ahead on the trunk or the travelled branch.
   static const _ahead = Color(0xFF6A6A72);
 
@@ -443,7 +447,7 @@ class _TreePainter extends CustomPainter {
     // ── The levels: each one's name written up along the left edge,
     // beside the stretch of the tree it covers, and a faint dotted line
     // across the page where one level gives way to the next. A level too
-    // short for its name goes unnamed, and no line is drawn until a name
+    // short for even a cut name goes unnamed, and no line is drawn until a name
     // has been: the first name on the page has nothing under it.
     final dot = Paint()..color = AppColors.textPrimary.withValues(alpha: 0.16);
     var named = false;
@@ -463,15 +467,15 @@ class _TreePainter extends CustomPainter {
       }
       final top = math.max(band.top, 2.0);
       final bottom = math.min(band.bottom, size.height - 2);
+      // A name too long for its level is cut short, at the same size as
+      // the others. A level with no room for a few letters goes unnamed.
+      final room = bottom - top - 8;
+      if (room < _leastLevelName) continue;
       final name = _text(
         band.level.caption,
-        monoStyle(
-          size: 9,
-          letterSpacing: 1.2,
-          color: AppColors.textMuted,
-        ),
+        monoStyle(size: 9, letterSpacing: 1.2, color: AppColors.textMuted),
+        maxWidth: room,
       );
-      if (name.width > bottom - top - 12) continue;
       named = true;
       canvas
         ..save()
