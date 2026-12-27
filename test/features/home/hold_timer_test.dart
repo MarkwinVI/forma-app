@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forma_app/data/catalog/exercise_catalog.dart';
 import 'package:forma_app/data/models/exercise_model.dart';
@@ -10,8 +11,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 /// A timed set is a hold waiting to happen: until something is logged for
 /// it, its value cell is a play pill into the full-screen stopwatch — which
-/// starts at once, with no count-in — and logging from there records the
-/// seconds and ticks the set. From then on the cell is an mm:ss field, so
+/// counts three seconds of get-ready, sounds the start, then holds — and
+/// logging from there records the seconds and ticks the set. From then on the cell is an mm:ss field, so
 /// the time can be corrected the way reps are.
 /// The timer's own close — the workout header carries a cross too, and it
 /// is not the one these tests mean.
@@ -94,11 +95,14 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 600));
 
-    // No count-in: the stopwatch is already holding.
+    // The count-in comes first; the hold starts when it ends.
     expect(find.byType(HoldTimerView), findsOneWidget);
+    expect(find.text('Get ready…'), findsOneWidget);
+    expect(find.textContaining('Set 1 of'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 2400));
+    await tester.pump(const Duration(milliseconds: 50));
     expect(find.text('Get ready…'), findsNothing);
     expect(find.text('Holding…'), findsOneWidget);
-    expect(find.textContaining('Set 1 of'), findsOneWidget);
 
     // Nothing to log at zero seconds; three seconds later there is.
     expect(find.text('Log set'), findsOneWidget);
@@ -151,6 +155,7 @@ void main() {
     // Fixed pumps: the timer redraws every frame, so nothing ever settles.
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump(HoldTimerView.defaultGetReady);
     await tester.pump(const Duration(seconds: 2));
     await tester.tap(_timerClose);
     await tester.pump();
@@ -167,7 +172,8 @@ void main() {
     );
   });
 
-  testWidgets('closing the timer at zero changes nothing', (tester) async {
+  testWidgets('closing the timer during get-ready changes nothing',
+      (tester) async {
     await pumpWorkout(tester);
     final pillCount = find.byIcon(Icons.play_arrow_rounded).evaluate().length;
 
@@ -191,6 +197,7 @@ void main() {
     // Fixed pumps: the timer redraws every frame, so nothing ever settles.
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump(HoldTimerView.defaultGetReady);
     await tester.pump(const Duration(seconds: 7));
     await tester.tap(find.byIcon(Icons.pause_rounded));
     await tester.pump(const Duration(milliseconds: 250));
@@ -217,6 +224,7 @@ void main() {
           setNumber: 2,
           totalSets: 3,
           goalSeconds: 10,
+          getReady: Duration.zero,
         ),
       ),
     );
@@ -256,6 +264,7 @@ void main() {
           setNumber: 1,
           totalSets: 3,
           goalSeconds: 20,
+          getReady: Duration.zero,
         ),
       ),
     );
@@ -282,5 +291,97 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
     await tester.pump(const Duration(milliseconds: 150));
     expect(find.text('5'), findsOneWidget);
+  });
+
+  group('get ready and the sounds', () {
+    const channel = MethodChannel('forma/rest_chime');
+    late List<String> cues;
+
+    setUp(() {
+      cues = [];
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'playCue') {
+          cues.add((call.arguments as Map)['name'] as String);
+          return true;
+        }
+        return null;
+      });
+    });
+
+    tearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, null);
+    });
+
+    Future<void> pumpTimer(WidgetTester tester) => tester.pumpWidget(
+          const MaterialApp(
+            home: HoldTimerView(
+              exerciseName: 'Tuck Front Lever Hold',
+              setNumber: 1,
+              totalSets: 3,
+              goalSeconds: 5,
+            ),
+          ),
+        );
+
+    testWidgets('three seconds count down, then the start sounds once',
+        (tester) async {
+      await pumpTimer(tester);
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.text('Get ready…'), findsOneWidget);
+      expect(find.text('3'), findsOneWidget);
+      expect(cues, isEmpty);
+
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(find.text('2'), findsOneWidget);
+      // Nothing is held yet, so there is nothing to log.
+      expect(find.text('Log set'), findsOneWidget);
+
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(find.text('Holding…'), findsOneWidget);
+      expect(cues, ['hold_start']);
+
+      // The hold counts from the end of the count-in, not from the open.
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(find.text('Log set · 2s'), findsOneWidget);
+      expect(cues, ['hold_start']);
+    });
+
+    testWidgets('the goal sounds once, when the count reaches it',
+        (tester) async {
+      await pumpTimer(tester);
+      await tester.pump(HoldTimerView.defaultGetReady);
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pump(const Duration(seconds: 4));
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(cues, ['hold_start']);
+
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(find.text('Goal reached'), findsOneWidget);
+      expect(cues, ['hold_start', 'hold_goal']);
+
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(cues, ['hold_start', 'hold_goal']);
+    });
+
+    testWidgets('a tap during get-ready does not pause or start anything',
+        (tester) async {
+      await pumpTimer(tester);
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.tapAt(const Offset(40, 300));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.text('Get ready…'), findsOneWidget);
+      expect(find.text('Paused'), findsNothing);
+
+      await tester.pump(HoldTimerView.defaultGetReady);
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(find.text('Holding…'), findsOneWidget);
+    });
   });
 }

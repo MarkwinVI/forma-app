@@ -8,11 +8,14 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/polished.dart';
+import '../../data/services/sound_cue_service.dart';
 
 /// Full-screen stopwatch for a timed set. Opened from the set's row in the
-/// live workout when nothing has been logged for it yet: the hold starts
-/// the moment the page appears — no count-in — and the big count runs up
-/// against the goal on a ring. Pause exposes ±1s / ±5s fine adjustment for
+/// live workout when nothing has been logged for it yet. It opens on a
+/// short get-ready count — the time it takes to put the phone down and get
+/// into position — then a start sound marks the moment the hold begins and
+/// the big count runs up against the goal on a ring. A second sound marks
+/// the goal, so neither moment needs eyes on the screen. Pause exposes ±1s / ±5s fine adjustment for
 /// the seconds the stopwatch caught late or ran past. Log hands the seconds
 /// back to the workout, which records and ticks the set.
 ///
@@ -28,12 +31,19 @@ class HoldTimerView extends StatefulWidget {
   /// green once it is reached.
   final int goalSeconds;
 
+  /// The get-ready count before the hold starts. Zero starts at once, with
+  /// no start sound.
+  final Duration getReady;
+
+  static const defaultGetReady = Duration(seconds: 3);
+
   const HoldTimerView({
     super.key,
     required this.exerciseName,
     required this.setNumber,
     required this.totalSets,
     required this.goalSeconds,
+    this.getReady = defaultGetReady,
   });
 
   @override
@@ -48,6 +58,9 @@ class _HoldTimerViewState extends State<HoldTimerView>
   /// stretches added up to.
   DateTime? _runningSince;
   int _bankedMs = 0;
+
+  /// When the get-ready count ends and the hold starts; null once it has.
+  DateTime? _startsAt;
 
   /// Seconds added or removed with the fine-adjust pills while paused, on
   /// top of what the clock has counted.
@@ -64,7 +77,11 @@ class _HoldTimerViewState extends State<HoldTimerView>
   @override
   void initState() {
     super.initState();
-    _runningSince = clock.now();
+    if (widget.getReady > Duration.zero) {
+      _startsAt = clock.now().add(widget.getReady);
+    } else {
+      _runningSince = clock.now();
+    }
     _ticker = createTicker(_onTick)..start();
     _keepAwake();
   }
@@ -90,14 +107,34 @@ class _HoldTimerViewState extends State<HoldTimerView>
   }
 
   void _onTick(Duration _) {
+    final startsAt = _startsAt;
+    if (startsAt != null && !clock.now().isBefore(startsAt)) {
+      // The hold counts from the moment the count ended, not from the frame
+      // that noticed it.
+      _startsAt = null;
+      _runningSince = startsAt;
+      HapticFeedback.mediumImpact();
+      SoundCueService.instance.play(SoundCue.holdStart);
+    }
     if (_goalHit && !_goalAnnounced) {
       _goalAnnounced = true;
       HapticFeedback.heavyImpact();
+      SoundCueService.instance.play(SoundCue.holdGoal);
     }
     setState(() {});
   }
 
   bool get _running => _runningSince != null;
+
+  bool get _gettingReady => _startsAt != null;
+
+  /// The get-ready count as it reads: 3, 2, 1.
+  int get _readyCount {
+    final startsAt = _startsAt;
+    if (startsAt == null) return 0;
+    final ms = startsAt.difference(clock.now()).inMilliseconds;
+    return math.max(1, (ms / 1000).ceil());
+  }
 
   int get _countedMs {
     final since = _runningSince;
@@ -113,6 +150,9 @@ class _HoldTimerViewState extends State<HoldTimerView>
   bool get _goalHit => widget.goalSeconds > 0 && _seconds >= widget.goalSeconds;
 
   void _togglePause() {
+    // Nothing to pause before the hold has started; the cross is the way
+    // out of the count.
+    if (_gettingReady) return;
     HapticFeedback.selectionClick();
     setState(() {
       final since = _runningSince;
@@ -159,15 +199,18 @@ class _HoldTimerViewState extends State<HoldTimerView>
   Widget build(BuildContext context) {
     final seconds = _seconds;
     final goalHit = _goalHit;
+    final gettingReady = _gettingReady;
     final ringColor = goalHit ? AppColors.green : AppColors.accentPrimary;
     final progress = widget.goalSeconds <= 0
         ? 0.0
         : math.min(1.0, _elapsedSeconds / widget.goalSeconds);
-    final status = goalHit
-        ? 'Goal reached'
-        : _running
-            ? 'Holding…'
-            : 'Paused';
+    final status = gettingReady
+        ? 'Get ready…'
+        : goalHit
+            ? 'Goal reached'
+            : _running
+                ? 'Holding…'
+                : 'Paused';
 
     return PopScope(
       canPop: false,
@@ -279,7 +322,9 @@ class _HoldTimerViewState extends State<HoldTimerView>
                                     textBaseline: TextBaseline.alphabetic,
                                     children: [
                                       Text(
-                                        '$seconds',
+                                        gettingReady
+                                            ? '$_readyCount'
+                                            : '$seconds',
                                         style: const TextStyle(
                                           fontSize: 104,
                                           fontWeight: FontWeight.w800,
@@ -291,15 +336,19 @@ class _HoldTimerViewState extends State<HoldTimerView>
                                           ],
                                         ),
                                       ),
-                                      const SizedBox(width: 2),
-                                      const Text(
-                                        's',
-                                        style: TextStyle(
-                                          fontSize: 30,
-                                          fontWeight: FontWeight.w700,
-                                          color: AppColors.textSecondary,
+                                      // The count-in is a count, not a
+                                      // measure: no unit beside it.
+                                      if (!gettingReady) ...[
+                                        const SizedBox(width: 2),
+                                        const Text(
+                                          's',
+                                          style: TextStyle(
+                                            fontSize: 30,
+                                            fontWeight: FontWeight.w700,
+                                            color: AppColors.textSecondary,
+                                          ),
                                         ),
-                                      ),
+                                      ],
                                     ],
                                   ),
                                 ),
@@ -337,10 +386,10 @@ class _HoldTimerViewState extends State<HoldTimerView>
                       // Fine adjustment, only while paused: the seconds the
                       // stopwatch caught late or ran past.
                       IgnorePointer(
-                        ignoring: _running,
+                        ignoring: _running || gettingReady,
                         child: AnimatedOpacity(
                           duration: const Duration(milliseconds: 200),
-                          opacity: _running ? 0 : 1,
+                          opacity: _running || gettingReady ? 0 : 1,
                           child: SizedBox(
                             height: 40,
                             child: Row(
@@ -370,7 +419,7 @@ class _HoldTimerViewState extends State<HoldTimerView>
                     children: [
                       Pressable(
                         semanticLabel: _running ? 'Pause hold' : 'Resume hold',
-                        onTap: _togglePause,
+                        onTap: gettingReady ? null : _togglePause,
                         child: Container(
                           width: 58,
                           height: 58,
@@ -380,11 +429,13 @@ class _HoldTimerViewState extends State<HoldTimerView>
                           ),
                           alignment: Alignment.center,
                           child: Icon(
-                            _running
+                            _running || gettingReady
                                 ? Icons.pause_rounded
                                 : Icons.play_arrow_rounded,
                             size: 26,
-                            color: AppColors.textPrimary,
+                            color: gettingReady
+                                ? AppColors.textMuted
+                                : AppColors.textPrimary,
                           ),
                         ),
                       ),

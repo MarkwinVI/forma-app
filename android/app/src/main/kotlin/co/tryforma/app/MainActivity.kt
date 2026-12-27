@@ -3,13 +3,17 @@ package co.tryforma.app
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.media.AudioAttributes
+import android.media.SoundPool
 import android.os.Bundle
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import io.flutter.embedding.android.FlutterFragment
 import io.flutter.embedding.android.FlutterFragmentActivity
+import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.embedding.engine.renderer.FlutterUiDisplayListener
+import io.flutter.plugin.common.MethodChannel
 import kotlin.math.min
 
 /**
@@ -38,6 +42,28 @@ import kotlin.math.min
  */
 class MainActivity : FlutterFragmentActivity(), FlutterUiDisplayListener {
     private var launchMark: LaunchMarkView? = null
+    private var soundCues: SoundCues? = null
+
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        val cues = SoundCues(this)
+        soundCues = cues
+        // The channel iOS plays the rest chime on; here it carries only the
+        // hold timer's cues.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "forma/rest_chime")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "playCue" -> result.success(cues.play(call.argument<String>("name")))
+                    else -> result.notImplemented()
+                }
+            }
+    }
+
+    override fun onDestroy() {
+        soundCues?.release()
+        soundCues = null
+        super.onDestroy()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -75,6 +101,37 @@ class MainActivity : FlutterFragmentActivity(), FlutterUiDisplayListener {
     }
 
     override fun onFlutterUiNoLongerDisplayed() {}
+}
+
+/**
+ * The hold timer's short sounds, loaded once so each plays the moment it is
+ * asked for. Played as media, so they follow the media volume and mix over
+ * music. The resources are named through R, not looked up by string, so
+ * resource shrinking keeps them.
+ */
+private class SoundCues(context: Context) {
+    private val pool = SoundPool.Builder()
+        .setMaxStreams(2)
+        .setAudioAttributes(
+            AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_MEDIA)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build()
+        )
+        .build()
+
+    private val sounds = mapOf(
+        "hold_start" to pool.load(context, R.raw.hold_start, 1),
+        "hold_goal" to pool.load(context, R.raw.hold_goal, 1),
+    )
+
+    /** Whether the cue started; false when unknown or not loaded yet. */
+    fun play(name: String?): Boolean {
+        val id = sounds[name] ?: return false
+        return pool.play(id, 1f, 1f, 1, 0, 1f) != 0
+    }
+
+    fun release() = pool.release()
 }
 
 /**

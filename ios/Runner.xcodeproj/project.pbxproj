@@ -25,6 +25,8 @@
 		FA0000000000000000000042 /* RestChimePlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA0000000000000000000041 /* RestChimePlayer.swift */; };
 		FA0000000000000000000018 /* WorkoutActivityExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = FA0000000000000000000001 /* WorkoutActivityExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		FA0000000000000000000019 /* rest_over.caf in Resources */ = {isa = PBXBuildFile; fileRef = FA0000000000000000000009 /* rest_over.caf */; };
+		FA0000000000000000000044 /* hold_start.caf in Resources */ = {isa = PBXBuildFile; fileRef = FA0000000000000000000043 /* hold_start.caf */; };
+		FA0000000000000000000046 /* hold_goal.caf in Resources */ = {isa = PBXBuildFile; fileRef = FA0000000000000000000045 /* hold_goal.caf */; };
 		FA0000000000000000000035 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = FA0000000000000000000036 /* PrivacyInfo.xcprivacy */; };
 /* End PBXBuildFile section */
 
@@ -97,6 +99,8 @@
 		FA0000000000000000000008 /* LiveWorkoutActivityController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveWorkoutActivityController.swift; sourceTree = "<group>"; };
 		FA0000000000000000000041 /* RestChimePlayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RestChimePlayer.swift; sourceTree = "<group>"; };
 		FA0000000000000000000009 /* rest_over.caf */ = {isa = PBXFileReference; lastKnownFileType = audio.caf; path = rest_over.caf; sourceTree = "<group>"; };
+		FA0000000000000000000043 /* hold_start.caf */ = {isa = PBXFileReference; lastKnownFileType = audio.caf; path = hold_start.caf; sourceTree = "<group>"; };
+		FA0000000000000000000045 /* hold_goal.caf */ = {isa = PBXFileReference; lastKnownFileType = audio.caf; path = hold_goal.caf; sourceTree = "<group>"; };
 		FA0000000000000000000036 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -172,6 +176,8 @@
 			children = (
 				0C7BA4DE2F75DF04002AE647 /* Runner.entitlements */,
 				FA0000000000000000000009 /* rest_over.caf */,
+				FA0000000000000000000043 /* hold_start.caf */,
+				FA0000000000000000000045 /* hold_goal.caf */,
 				97C146FA1CF9000F007C117D /* Main.storyboard */,
 				97C146FD1CF9000F007C117D /* Assets.xcassets */,
 				97C146FF1CF9000F007C117D /* LaunchScreen.storyboard */,
@@ -324,6 +330,8 @@
 				97C146FE1CF9000F007C117D /* Assets.xcassets in Resources */,
 				97C146FC1CF9000F007C117D /* Main.storyboard in Resources */,
 				FA0000000000000000000019 /* rest_over.caf in Resources */,
+				FA0000000000000000000044 /* hold_start.caf in Resources */,
+				FA0000000000000000000046 /* hold_goal.caf in Resources */,
 				FA0000000000000000000035 /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
