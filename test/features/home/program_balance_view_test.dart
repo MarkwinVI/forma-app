@@ -212,7 +212,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(
-        find.text('Aim for each movement 2 to 5 times a week.'),
+        find.text('Aim to train each movement 2–5 times a week.'),
         findsOneWidget,
       );
       expect(find.text('OK'), findsNWidgets(6));
@@ -447,7 +447,7 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(find.textContaining('training days a week'), findsNothing);
+      expect(find.textContaining('split needs at least'), findsNothing);
     });
 
     testWidgets('shows the program-level suggestion as one sentence',
@@ -479,9 +479,8 @@ void main() {
 
       expect(
         find.text(
-          'With Push / Pull and 2 training days a week, some movements are '
-          'trained fewer than 2 times a week. Increase to 4 days a week or '
-          'switch to Full Body.',
+          'Your Push / Pull split needs at least 4 training days a week. To '
+          'keep training 2 days a week, try Full Body.',
         ),
         findsOneWidget,
       );

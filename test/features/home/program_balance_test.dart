@@ -192,9 +192,8 @@ void main() {
     expect(balance.suggestion!.frequencies, [4]);
     expect(
       programBalanceSuggestionSentence(balance),
-      'With Push / Pull and 2 training days a week, some movements are '
-      'trained fewer than 2 times a week. Increase to 4 days a week or '
-      'switch to Full Body.',
+      'Your Push / Pull split needs at least 4 training days a week. To keep '
+      'training 2 days a week, try Full Body.',
     );
   });
 
@@ -391,9 +390,8 @@ void main() {
       expect(balance.suggestion!.frequencies, [5]);
       expect(
         programBalanceSuggestionSentence(balance),
-        'With Full Body and 7 training days a week, some movements are '
-        'trained more than 5 times a week. Reduce to 5 days a week or '
-        'switch to Push / Pull or Upper / Lower.',
+        'Your Full Body split works best with up to 5 training days a week. '
+        'To keep training 7 days a week, try Push / Pull or Upper / Lower.',
       );
     });
 
@@ -404,8 +402,8 @@ void main() {
       expect(balance.suggestion!.frequencies, [2, 3]);
       expect(
         programBalanceSuggestionSentence(balance),
-        'With Full Body and 1 training day a week, some movements are '
-        'trained fewer than 2 times a week. Increase to 2 days a week.',
+        'Your Full Body split needs at least 2 training days a week to '
+        'train each movement often enough.',
       );
     });
 
@@ -426,5 +424,131 @@ void main() {
     expect(formatBalanceCount(2), '2');
     expect(formatBalanceCount(2.5), '2.5');
     expect(formatBalanceCount(10), '10');
+  });
+
+  group('the suggestion sentence', () {
+    // A week written out by hand: one count per movement, in list order.
+    ProgramBalance week(
+      TrainingProgramType type,
+      int days,
+      List<double> counts, {
+      List<TrainingProgramType> splits = const [],
+      List<int> frequencies = const [],
+    }) =>
+        ProgramBalance(
+          programType: type,
+          frequencyPerWeek: days,
+          movements: [
+            for (var i = 0; i < kBalanceMovements.length; i++)
+              MovementBalance(
+                category: kBalanceMovements[i],
+                timesPerWeek: counts[i],
+                minPerWeek: counts[i].floor(),
+                maxPerWeek: counts[i].ceil(),
+                status: ProgramBalance.statusFor(
+                  kBalanceMovements[i],
+                  counts[i],
+                ),
+                exercises: const [],
+              ),
+          ],
+          suggestion: ProgramBalanceSuggestion(
+            splits: splits,
+            frequencies: frequencies,
+          ),
+        );
+
+    test('with only another split to offer, says what is wrong', () {
+      expect(
+        programBalanceSuggestionSentence(week(
+          TrainingProgramType.pushPull,
+          3,
+          [1.5, 1.5, 1.5, 1.5, 3, 3, 3],
+          splits: [TrainingProgramType.fullBody],
+        )),
+        "With Push / Pull and 3 training days a week, some movements aren't "
+        'trained often enough. Try Full Body instead.',
+      );
+      expect(
+        programBalanceSuggestionSentence(week(
+          TrainingProgramType.fullBody,
+          1,
+          [6, 6, 3, 3, 3, 3, 3],
+          splits: [
+            TrainingProgramType.pushPull,
+            TrainingProgramType.upperLower,
+          ],
+        )),
+        'With Full Body and 1 training day a week, some movements are '
+        'trained too often. Try Push / Pull or Upper / Lower instead.',
+      );
+    });
+
+    test('a week both too light and too heavy names both', () {
+      expect(
+        programBalanceSuggestionSentence(week(
+          TrainingProgramType.upperLower,
+          5,
+          [7.5, 2.5, 2.5, 2.5, 1, 1, 1],
+          splits: [TrainingProgramType.fullBody],
+        )),
+        'With Upper / Lower and 5 training days a week, some movements are '
+        'trained too often and others not often enough. Try Full Body '
+        'instead.',
+      );
+    });
+
+    test('names one count, not a range, when the next count does not fit', () {
+      // Four days lifts the light movements to 2; five takes the heavy one
+      // past 5.
+      expect(
+        programBalanceSuggestionSentence(week(
+          TrainingProgramType.fullBody,
+          3,
+          [3.75, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5],
+          frequencies: [4],
+        )),
+        'Your Full Body split fits 4 training days a week.',
+      );
+      // Six days brings the heavy movement to 5; five takes the others
+      // under 2.
+      expect(
+        programBalanceSuggestionSentence(week(
+          TrainingProgramType.fullBody,
+          7,
+          [5.8, 2.3, 2.3, 2.3, 2.3, 2.3, 2.3],
+          frequencies: [6],
+          splits: [TrainingProgramType.pushPull],
+        )),
+        'Your Full Body split fits 6 training days a week. To keep training '
+        '7 days a week, try Push / Pull.',
+      );
+    });
+
+    test(
+        'fewer days on their own carry their reason, and one day is '
+        'singular', () {
+      expect(
+        programBalanceSuggestionSentence(week(
+          TrainingProgramType.fullBody,
+          3,
+          [6, 6, 6, 6, 6, 6, 6],
+          frequencies: [2, 1],
+        )),
+        'Your Full Body split works best with up to 2 training days a week '
+        'to avoid training some movements too often.',
+      );
+      expect(
+        programBalanceSuggestionSentence(week(
+          TrainingProgramType.pushPull,
+          1,
+          [1, 1, 1, 1, 1, 1, 1],
+          frequencies: [2, 3],
+          splits: [TrainingProgramType.fullBody],
+        )),
+        'Your Push / Pull split needs at least 2 training days a week. To '
+        'keep training 1 day a week, try Full Body.',
+      );
+    });
   });
 }

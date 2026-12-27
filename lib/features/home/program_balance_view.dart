@@ -370,22 +370,23 @@ class _ProgramBalanceViewState extends State<ProgramBalanceView> {
     final actions = widget.actions;
     final suggestion = _balance.suggestion;
     if (actions == null || suggestion == null) return const [];
-    // The sentence above names the split and the days; the links only say
-    // which setting to open, on the first of each already picked.
+    // The sentence above names the days and the split; the links only say
+    // which setting to open, on the first of each already picked, in the
+    // order the sentence mentions them.
     return [
-      if (suggestion.splits.isNotEmpty)
-        _ActionLink(
-          label: 'Update split',
-          onTap: () => _run(() async {
-            await actions.changeSplit(suggestion.splits.first);
-            return null;
-          }),
-        ),
       if (suggestion.frequencies.isNotEmpty)
         _ActionLink(
           label: 'Update frequency',
           onTap: () => _run(() async {
             await actions.changeFrequency(suggestion.frequencies.first);
+            return null;
+          }),
+        ),
+      if (suggestion.splits.isNotEmpty)
+        _ActionLink(
+          label: 'Update split',
+          onTap: () => _run(() async {
+            await actions.changeSplit(suggestion.splits.first);
             return null;
           }),
         ),
@@ -445,7 +446,7 @@ class _ProgramBalanceViewState extends State<ProgramBalanceView> {
               ),
               const SizedBox(height: 10),
               const Text(
-                'Aim for each movement 2 to 5 times a week.',
+                'Aim to train each movement 2–5 times a week.',
                 style: TextStyle(
                   fontSize: 15,
                   color: AppColors.textSecondary,

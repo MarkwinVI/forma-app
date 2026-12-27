@@ -369,10 +369,10 @@ void main() {
       await tester.tap(find.text('Update split'));
       await tester.pumpAndSettle();
       expect(fake.log.last, 'split ${suggestion.splits.first.name}');
-      // Split first, frequency under it.
+      // Frequency first, as the sentence mentions it, and split under it.
       expect(
-        tester.getTopLeft(find.text('Update frequency')).dy,
-        greaterThan(tester.getTopLeft(find.text('Update split')).dy),
+        tester.getTopLeft(find.text('Update split')).dy,
+        greaterThan(tester.getTopLeft(find.text('Update frequency')).dy),
       );
     });
   });

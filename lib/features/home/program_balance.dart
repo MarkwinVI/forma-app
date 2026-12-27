@@ -385,47 +385,78 @@ String formatBalanceCount(double timesPerWeek) {
 String formatBalanceRange(int minPerWeek, int maxPerWeek) =>
     minPerWeek == maxPerWeek ? '$minPerWeek' : '$minPerWeek–$maxPerWeek';
 
-/// The program-level suggestion as copy, or null when there is none. The
-/// first sentence is the problem: what this split on these days does to
-/// the week, in one of three forms (too little, too much, or both). The
-/// second is the way out: the nearest number of days that fixes it, the
-/// splits that fix it on the same days, or both.
+/// The program-level suggestion as copy, or null when there is none.
+///
+/// Where a nearby number of days fixes the week, the sentence is the rule
+/// this split breaks: the days it needs, or the days it works with. If
+/// another split fixes it too, a second sentence offers it as the way to
+/// keep today's days. Where only another split fixes it, the sentence says
+/// what is wrong with the week instead.
 String? programBalanceSuggestionSentence(ProgramBalance balance) {
   final suggestion = balance.suggestion;
   if (suggestion == null) return null;
 
   String daysOf(int count) => count == 1 ? '1 day' : '$count days';
-  bool any(MovementBalanceStatus status) =>
-      balance.movements.any((m) => m.status == status);
+  String trainingDaysOf(int count) =>
+      count == 1 ? '1 training day' : '$count training days';
+  int off(MovementBalanceStatus status) =>
+      balance.movements.where((m) => m.status == status).length;
 
+  final label = balance.programType.label;
   final days = balance.frequencyPerWeek;
-  final tooLittle = any(MovementBalanceStatus.tooLittle);
-  final tooMuch = any(MovementBalanceStatus.tooMuch);
-  final floor = formatBalanceCount(kBalanceFloor);
-  final ceiling = formatBalanceCount(kBalanceCeiling);
-
-  final trained = tooLittle && tooMuch
-      ? 'too often and others too rarely'
-      : tooLittle
-          ? 'fewer than $floor times a week'
-          : 'more than $ceiling times a week';
-  final problem = 'With ${balance.programType.label} and $days training '
-      '${days == 1 ? 'day' : 'days'} a week, some movements are trained '
-      '$trained.';
+  final tooLittle = off(MovementBalanceStatus.tooLittle);
+  final tooMuch = off(MovementBalanceStatus.tooMuch);
+  final splits = suggestion.splits.map((split) => split.label).join(' or ');
 
   // The nearest count that fixes it comes first in the list.
   final frequency =
       suggestion.frequencies.isEmpty ? null : suggestion.frequencies.first;
-  final splits = suggestion.splits.map((split) => split.label).join(' or ');
-  final change = frequency == null
-      ? null
-      : '${frequency > days ? 'Increase' : 'Reduce'} to '
-          '${daysOf(frequency)} a week';
 
-  final fix = change == null
-      ? 'Switch to $splits.'
-      : splits.isEmpty
-          ? '$change.'
-          : '$change or switch to $splits.';
-  return '$problem $fix';
+  if (frequency == null) {
+    // No number of days fixes a week that is both too light and too
+    // heavy, so this is where that week lands: it names both. Otherwise
+    // the side with more movements off is named, too little on a tie.
+    final wrong = tooLittle > 0 && tooMuch > 0
+        ? 'are trained too often and others not often enough'
+        : tooLittle >= tooMuch
+            ? "aren't trained often enough"
+            : 'are trained too often';
+    return 'With $label and ${trainingDaysOf(days)} a week, some movements '
+        '$wrong. Try $splits instead.';
+  }
+
+  // "At least" and "up to" promise a range. They are said only when the
+  // next count the same way fits as well; otherwise the one count that
+  // fits is named on its own.
+  bool fits(int count) =>
+      count >= 1 &&
+      count <= 7 &&
+      balance.movements.every(
+        (movement) =>
+            ProgramBalance.statusFor(
+              movement.category,
+              movement.timesPerWeek * count / days,
+            ) ==
+            MovementBalanceStatus.inRange,
+      );
+  final more = frequency > days;
+  final next = more ? frequency + 1 : frequency - 1;
+  final ranged = next < 1 || next > 7 || fits(next);
+
+  final rule = !ranged
+      ? 'Your $label split fits ${trainingDaysOf(frequency)} a week'
+      : more
+          ? 'Your $label split needs at least ${trainingDaysOf(frequency)} '
+              'a week'
+          : 'Your $label split works best with up to '
+              '${trainingDaysOf(frequency)} a week';
+
+  if (splits.isNotEmpty) {
+    return '$rule. To keep training ${daysOf(days)} a week, try $splits.';
+  }
+  // With no split to point at, the rule carries its own reason.
+  if (!ranged) return '$rule.';
+  return more
+      ? '$rule to train each movement often enough.'
+      : '$rule to avoid training some movements too often.';
 }
