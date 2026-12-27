@@ -121,6 +121,7 @@ private class SoundCues(context: Context) {
         .build()
 
     private val sounds = mapOf(
+        "hold_tick" to pool.load(context, R.raw.hold_tick, 1),
         "hold_start" to pool.load(context, R.raw.hold_start, 1),
         "hold_goal" to pool.load(context, R.raw.hold_goal, 1),
     )

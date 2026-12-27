@@ -13,7 +13,8 @@ import '../../data/services/sound_cue_service.dart';
 /// Full-screen stopwatch for a timed set. Opened from the set's row in the
 /// live workout when nothing has been logged for it yet. It opens on a
 /// short get-ready count — the time it takes to put the phone down and get
-/// into position — then a start sound marks the moment the hold begins and
+/// into position, a tick on each second — then a start sound marks the
+/// moment the hold begins and
 /// the big count runs up against the goal on a ring. A second sound marks
 /// the goal, so neither moment needs eyes on the screen. Pause exposes ±1s / ±5s fine adjustment for
 /// the seconds the stopwatch caught late or ran past. Log hands the seconds
@@ -61,6 +62,10 @@ class _HoldTimerViewState extends State<HoldTimerView>
 
   /// When the get-ready count ends and the hold starts; null once it has.
   DateTime? _startsAt;
+
+  /// The last second of the get-ready count that was ticked, so each of
+  /// 3, 2 and 1 sounds once.
+  int? _tickedCount;
 
   /// Seconds added or removed with the fine-adjust pills while paused, on
   /// top of what the clock has counted.
@@ -115,6 +120,9 @@ class _HoldTimerViewState extends State<HoldTimerView>
       _runningSince = startsAt;
       HapticFeedback.mediumImpact();
       SoundCueService.instance.play(SoundCue.holdStart);
+    } else if (startsAt != null && _readyCount != _tickedCount) {
+      _tickedCount = _readyCount;
+      SoundCueService.instance.play(SoundCue.holdTick);
     }
     if (_goalHit && !_goalAnnounced) {
       _goalAnnounced = true;

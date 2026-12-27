@@ -331,24 +331,31 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
       expect(find.text('Get ready…'), findsOneWidget);
       expect(find.text('3'), findsOneWidget);
-      expect(cues, isEmpty);
+      expect(cues, ['hold_tick']);
 
       await tester.pump(const Duration(seconds: 1));
       await tester.pump(const Duration(milliseconds: 50));
       expect(find.text('2'), findsOneWidget);
+      expect(cues, ['hold_tick', 'hold_tick']);
       // Nothing is held yet, so there is nothing to log.
       expect(find.text('Log set'), findsOneWidget);
 
-      await tester.pump(const Duration(seconds: 2));
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(find.text('1'), findsOneWidget);
+
+      await tester.pump(const Duration(seconds: 1));
       await tester.pump(const Duration(milliseconds: 50));
       expect(find.text('Holding…'), findsOneWidget);
-      expect(cues, ['hold_start']);
+      // A tick on 3, 2 and 1, then the start.
+      expect(cues, ['hold_tick', 'hold_tick', 'hold_tick', 'hold_start']);
 
       // The hold counts from the end of the count-in, not from the open.
       await tester.pump(const Duration(seconds: 2));
       await tester.pump(const Duration(milliseconds: 50));
       expect(find.text('Log set · 2s'), findsOneWidget);
-      expect(cues, ['hold_start']);
+      expect(cues.last, 'hold_start');
+      expect(cues, hasLength(4));
     });
 
     testWidgets('the goal sounds once, when the count reaches it',
@@ -356,18 +363,19 @@ void main() {
       await pumpTimer(tester);
       await tester.pump(HoldTimerView.defaultGetReady);
       await tester.pump(const Duration(milliseconds: 50));
+      cues.clear();
       await tester.pump(const Duration(seconds: 4));
       await tester.pump(const Duration(milliseconds: 50));
-      expect(cues, ['hold_start']);
+      expect(cues, isEmpty);
 
       await tester.pump(const Duration(seconds: 1));
       await tester.pump(const Duration(milliseconds: 50));
       expect(find.text('Goal reached'), findsOneWidget);
-      expect(cues, ['hold_start', 'hold_goal']);
+      expect(cues, ['hold_goal']);
 
       await tester.pump(const Duration(seconds: 3));
       await tester.pump(const Duration(milliseconds: 50));
-      expect(cues, ['hold_start', 'hold_goal']);
+      expect(cues, ['hold_goal']);
     });
 
     testWidgets('a tap during get-ready does not pause or start anything',

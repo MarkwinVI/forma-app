@@ -1,9 +1,13 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
-/// The short sounds a hold is run by: one when the get-ready count ends and
-/// the hold starts, one when the count reaches the goal.
+/// The short sounds a hold is run by: a low tick on each second of the
+/// get-ready count, a fuller tap an octave up when the hold starts, and
+/// three taps, the last one higher, when the count reaches the goal. The
+/// ticks are what make the start hard to miss: by the fourth sound the ear
+/// is already keeping time.
 enum SoundCue {
+  holdTick('hold_tick'),
   holdStart('hold_start'),
   holdGoal('hold_goal');
 
