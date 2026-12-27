@@ -192,8 +192,9 @@ void main() {
     expect(balance.suggestion!.frequencies, [4]);
     expect(
       programBalanceSuggestionSentence(balance),
-      'Push / Pull needs at least 4 days a week. On your 2 days, Full Body '
-      'trains every movement at least twice.',
+      'With Push / Pull and 2 training days a week, some movements are '
+      'trained fewer than 2 times a week. Increase to 4 days a week or '
+      'switch to Full Body.',
     );
   });
 
@@ -390,8 +391,9 @@ void main() {
       expect(balance.suggestion!.frequencies, [5]);
       expect(
         programBalanceSuggestionSentence(balance),
-        'Full Body works on up to 5 days a week. On your 7 days, Push / '
-        'Pull or Upper / Lower trains no movement more than 5 times.',
+        'With Full Body and 7 training days a week, some movements are '
+        'trained more than 5 times a week. Reduce to 5 days a week or '
+        'switch to Push / Pull or Upper / Lower.',
       );
     });
 
@@ -402,8 +404,8 @@ void main() {
       expect(balance.suggestion!.frequencies, [2, 3]);
       expect(
         programBalanceSuggestionSentence(balance),
-        'Full Body needs at least 2 days a week to train every movement '
-        'twice.',
+        'With Full Body and 1 training day a week, some movements are '
+        'trained fewer than 2 times a week. Increase to 2 days a week.',
       );
     });
 

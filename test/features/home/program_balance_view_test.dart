@@ -447,7 +447,7 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(find.textContaining('needs at least'), findsNothing);
+      expect(find.textContaining('training days a week'), findsNothing);
     });
 
     testWidgets('shows the program-level suggestion as one sentence',
@@ -479,8 +479,9 @@ void main() {
 
       expect(
         find.text(
-          'Push / Pull needs at least 4 days a week. On your 2 days, Full Body '
-          'trains every movement at least twice.',
+          'With Push / Pull and 2 training days a week, some movements are '
+          'trained fewer than 2 times a week. Increase to 4 days a week or '
+          'switch to Full Body.',
         ),
         findsOneWidget,
       );
@@ -492,8 +493,7 @@ void main() {
       expect(find.text('1×'), findsNWidgets(2));
     });
 
-    testWidgets('Undo still runs once the page has been left',
-        (tester) async {
+    testWidgets('Undo still runs once the page has been left', (tester) async {
       tester.view.physicalSize = const Size(393, 852) * 3;
       tester.view.devicePixelRatio = 3;
       addTearDown(tester.view.reset);
