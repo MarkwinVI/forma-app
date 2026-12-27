@@ -114,8 +114,8 @@ void main() {
           InsightMuscle.forearms,
         ],
       );
-      // The top muscle is level 4, an untrained one level 0.
-      expect(rows.first.level, 4);
+      // The top muscle is level 3, an untrained one level 0.
+      expect(rows.first.level, 3);
       expect(rows.last.level, 0);
       expect(rows.last.sets, 0);
     });

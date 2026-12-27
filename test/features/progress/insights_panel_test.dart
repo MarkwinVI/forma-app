@@ -273,7 +273,7 @@ void main() {
     Set<String> accented(String svg) {
       final colored = colorMuscleSvg(
         svg,
-        levels: {for (final muscle in InsightMuscle.values) muscle: 4},
+        levels: {for (final muscle in InsightMuscle.values) muscle: 3},
         background: AppColors.surface,
       );
       return {
@@ -335,7 +335,7 @@ void main() {
     test('fills each region for its level and outlines the body', () {
       final colored = colorMuscleSvg(
         svg,
-        levels: const {InsightMuscle.lats: 4},
+        levels: const {InsightMuscle.lats: 3},
         background: AppColors.surface,
       );
 

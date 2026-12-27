@@ -66,7 +66,8 @@ class MuscleSets {
   /// one, so this can end in .5.
   final double sets;
 
-  /// 0 for no sets, then 1–4 against the most-worked muscle of the period.
+  /// 0 for no sets, then 1–3: against the most-worked muscle of a period,
+  /// or on the fixed steps of [workoutMuscleLevel] for one workout.
   final int level;
 
   const MuscleSets({
@@ -77,6 +78,15 @@ class MuscleSets {
 
   /// The whole number the table shows; a half rounds up.
   int get shownSets => (sets + 0.5).floor();
+
+  /// The count as one workout's table says it, halves kept: "2.5 sets",
+  /// "1 set". The colour there is read off the same number, so the two
+  /// have to agree.
+  String get exactSetsLabel {
+    final whole = sets == sets.roundToDouble();
+    final count = whole ? sets.round().toString() : sets.toStringAsFixed(1);
+    return sets == 1 ? '1 set' : '$count sets';
+  }
 }
 
 /// Sets per muscle group for the workouts logged from [from] to [to], both
@@ -102,19 +112,7 @@ List<MuscleSets> buildMuscleSets({
       if (sets <= 0) continue;
       final muscles = musclesOf(exercise.exerciseId);
       if (muscles == null) continue;
-      // A group named twice by one exercise (Upper Back and Traps, or the
-      // same group as primary and secondary) is counted once, at its
-      // higher weight.
-      final weights = <InsightMuscle, double>{};
-      for (final name in muscles.secondary) {
-        final muscle = InsightMuscle.fromCatalogName(name);
-        if (muscle != null) weights[muscle] = 0.5;
-      }
-      for (final name in muscles.primary) {
-        final muscle = InsightMuscle.fromCatalogName(name);
-        if (muscle != null) weights[muscle] = 1;
-      }
-      weights.forEach((muscle, weight) {
+      _muscleWeights(muscles).forEach((muscle, weight) {
         totals[muscle] = (totals[muscle] ?? 0) + sets * weight;
       });
     }
@@ -137,13 +135,72 @@ List<MuscleSets> buildMuscleSets({
   return rows;
 }
 
+/// What one set of an exercise counts toward each group: 1 for a muscle the
+/// exercise is for, 0.5 for one that helps. A group named twice by one
+/// exercise (Upper Back and Traps, or the same group as primary and
+/// secondary) is counted once, at its higher weight.
+Map<InsightMuscle, double> _muscleWeights(ExerciseMuscles muscles) {
+  final weights = <InsightMuscle, double>{};
+  for (final name in muscles.secondary) {
+    final muscle = InsightMuscle.fromCatalogName(name);
+    if (muscle != null) weights[muscle] = 0.5;
+  }
+  for (final name in muscles.primary) {
+    final muscle = InsightMuscle.fromCatalogName(name);
+    if (muscle != null) weights[muscle] = 1;
+  }
+  return weights;
+}
+
+/// A period's level: thirds of the most-worked muscle's sets.
 int _level(double sets, double most) {
   if (sets <= 0 || most <= 0) return 0;
   final ratio = sets / most;
-  if (ratio > 0.75) return 4;
-  if (ratio > 0.5) return 3;
-  if (ratio > 0.25) return 2;
+  if (ratio > 2 / 3) return 3;
+  if (ratio > 1 / 3) return 2;
   return 1;
+}
+
+/// One workout's level, on fixed steps so the map only ever fills in as
+/// sets are ticked: under a set (a muscle that has only helped), one or two
+/// sets, then three and up.
+int workoutMuscleLevel(double sets) {
+  if (sets <= 0) return 0;
+  if (sets < 1) return 1;
+  if (sets < 3) return 2;
+  return 3;
+}
+
+/// Sets per muscle group for a workout in progress, from the sets ticked so
+/// far on each exercise ([doneSets], by exercise id). Every group is
+/// returned, most sets first, the untouched ones last in enum order.
+List<MuscleSets> buildWorkoutMuscleSets({
+  required Map<String, int> doneSets,
+  required ExerciseMusclesLookup musclesOf,
+}) {
+  final totals = <InsightMuscle, double>{};
+  doneSets.forEach((exerciseId, sets) {
+    if (sets <= 0) return;
+    final muscles = musclesOf(exerciseId);
+    if (muscles == null) return;
+    _muscleWeights(muscles).forEach((muscle, weight) {
+      totals[muscle] = (totals[muscle] ?? 0) + sets * weight;
+    });
+  });
+
+  final rows = [
+    for (final muscle in InsightMuscle.values)
+      MuscleSets(
+        muscle: muscle,
+        sets: totals[muscle] ?? 0,
+        level: workoutMuscleLevel(totals[muscle] ?? 0),
+      ),
+  ];
+  rows.sort((a, b) {
+    final bySets = b.sets.compareTo(a.sets);
+    return bySets != 0 ? bySets : a.muscle.index.compareTo(b.muscle.index);
+  });
+  return rows;
 }
 
 /// The periods Muscles worked can show. The first three are one tap; the

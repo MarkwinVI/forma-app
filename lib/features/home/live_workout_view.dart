@@ -23,6 +23,7 @@ import '../../data/services/dev_clock_service.dart';
 import '../../data/services/exercise_log_service.dart';
 import '../../data/services/exercise_progression_service.dart';
 import '../../data/services/live_activity_service.dart';
+import '../../data/services/onboarding_service.dart';
 import '../../data/services/poor_form_hint_service.dart';
 import '../../data/services/progress_service.dart';
 import '../../data/services/training_program_store_service.dart';
@@ -32,12 +33,14 @@ import '../../data/services/workout_notification_service.dart';
 import '../../data/services/workout_rest_preferences_service.dart';
 import '../exercises/exercise_detail_view.dart';
 import '../exercises/exercise_picker_view.dart';
+import '../progress/insights_metrics.dart';
 import 'completed_workout_model.dart';
 import 'workout_analytics.dart';
 import 'finished_workout_view.dart';
 import 'hold_timer_view.dart';
 import 'program_day_items.dart';
 import 'program_skill_wheel_view.dart';
+import 'workout_muscles.dart';
 
 const _workoutDanger = Color(0xFFF2564A);
 
@@ -142,6 +145,14 @@ class _LiveWorkoutViewState extends State<LiveWorkoutView>
   /// an exercise skipped earlier in the list does not hold the lock screen.
   String? _lastLoggedExerciseId;
 
+  /// The band under the header (duration, muscles worked). Its cross hides
+  /// it; the list coming back to its top brings it back.
+  bool _statusStripHidden = false;
+  final _listController = ScrollController();
+
+  /// Draws the muscle figures on the female body.
+  bool _femaleFigure = false;
+
   /// Whether the line that teaches press and hold on the tick is still due.
   /// It sits under the exercise a set was last ticked on (the first one until
   /// then), and goes for good once a form has been picked that way.
@@ -208,6 +219,8 @@ class _LiveWorkoutViewState extends State<LiveWorkoutView>
     _loadProgressMap();
     _loadRestPreferences();
     _loadLastSessions();
+    _loadFigure();
+    _listController.addListener(_onListScrolled);
     // Ask once, up front — the first background rest alert must not be the
     // moment we discover notifications were never allowed.
     _requestAlertPermissions();
@@ -279,6 +292,7 @@ class _LiveWorkoutViewState extends State<LiveWorkoutView>
     UserProfileService.bodyweightKgNotifier.removeListener(
       _onBodyweightChanged,
     );
+    _listController.dispose();
     _ticker?.cancel();
     _toastTimer?.cancel();
     _draftSaveTimer?.cancel();
@@ -488,6 +502,45 @@ class _LiveWorkoutViewState extends State<LiveWorkoutView>
   /// any row the user has not touched yet is rebuilt with its history: the
   /// LAST column fills in and a loaded lift's kg field takes last session's
   /// weight the way reps take the prescribed target.
+  /// Best-effort: the figure is a drawing choice, never a reason to fail.
+  Future<void> _loadFigure() async {
+    final userId = AuthService().currentUser?.id;
+    if (userId == null) return;
+    try {
+      final gender = await OnboardingService().fetchGender(userId);
+      if (mounted && gender == 'f') setState(() => _femaleFigure = true);
+    } catch (_) {}
+  }
+
+  /// A hidden status band returns once the list is back at its top (a pull
+  /// past the top counts).
+  void _onListScrolled() {
+    if (!_statusStripHidden || _listController.offset > 0) return;
+    setState(() => _statusStripHidden = false);
+  }
+
+  /// Sets per muscle group for what has been ticked so far. Read off the
+  /// session's own exercises, so one added mid-workout counts too.
+  List<MuscleSets> _muscleSets() {
+    final exercises = {
+      for (final item in _sessionItems) item.exercise.id: item.exercise,
+    };
+    return buildWorkoutMuscleSets(
+      doneSets: {
+        for (final item in _sessionItems)
+          item.exercise.id: _completedExerciseSets(item).length,
+      },
+      musclesOf: (id) {
+        final exercise = exercises[id];
+        if (exercise == null) return null;
+        return (
+          primary: exercise.primaryMuscles,
+          secondary: exercise.secondaryMuscles,
+        );
+      },
+    );
+  }
+
   Future<void> _loadLastSessions() async {
     final userId = AuthService().currentUser?.id;
     if (userId == null) return;
@@ -1647,6 +1700,7 @@ class _LiveWorkoutViewState extends State<LiveWorkoutView>
   Widget build(BuildContext context) {
     final bottomSafePadding = MediaQuery.viewPaddingOf(context).bottom;
     final restRemaining = _activeRestRemainingSeconds();
+    final muscleSets = _muscleSets();
 
     // The session isn't saved until the user finishes, so an iOS edge-swipe
     // or Android back must not silently drop it. Intercept the pop and route
@@ -1667,17 +1721,34 @@ class _LiveWorkoutViewState extends State<LiveWorkoutView>
                 children: [
                   _WorkoutHeader(
                     title: widget.recommendation.sessionLabel,
-                    elapsed: _formatElapsed(),
-                    isRunning: _isRunning,
                     progress: _totalSetCount == 0
                         ? 0
                         : _completedSetCount / _totalSetCount,
-                    onToggleRunning: _toggleSessionRunning,
                     onFinish: _finishWorkout,
                     onCollapse: _confirmLeaveWorkout,
+                    below: _statusStripHidden
+                        ? null
+                        : WorkoutStatusStrip(
+                            elapsed: _formatElapsed(),
+                            isRunning: _isRunning,
+                            levels: {
+                              for (final row in muscleSets)
+                                row.muscle: row.level,
+                            },
+                            female: _femaleFigure,
+                            onToggleRunning: _toggleSessionRunning,
+                            onOpenMuscles: () => showWorkoutMusclesSheet(
+                              context,
+                              rows: muscleSets,
+                              female: _femaleFigure,
+                            ),
+                            onHide: () =>
+                                setState(() => _statusStripHidden = true),
+                          ),
                   ),
                   Expanded(
                     child: ListView(
+                      controller: _listController,
                       padding: EdgeInsets.fromLTRB(
                         _workoutSidePadding,
                         0,
@@ -2280,21 +2351,21 @@ class _HideKeyboardButton extends StatelessWidget {
 
 class _WorkoutHeader extends StatelessWidget {
   final String title;
-  final String elapsed;
-  final bool isRunning;
   final double progress;
-  final VoidCallback onToggleRunning;
   final VoidCallback onFinish;
   final VoidCallback onCollapse;
 
+  /// What sits between the title row and the progress line — the status
+  /// band — or null when it is hidden. The header grows and shrinks with
+  /// it, so the line is always the header's bottom edge.
+  final Widget? below;
+
   const _WorkoutHeader({
     required this.title,
-    required this.elapsed,
-    required this.isRunning,
     required this.progress,
-    required this.onToggleRunning,
     required this.onFinish,
     required this.onCollapse,
+    this.below,
   });
 
   @override
@@ -2351,42 +2422,6 @@ class _WorkoutHeader extends StatelessWidget {
                 ),
                 const SizedBox(width: 6),
                 Pressable(
-                  semanticLabel: isRunning ? 'Pause workout' : 'Resume workout',
-                  semanticValue: elapsed,
-                  onTap: onToggleRunning,
-                  child: Container(
-                    height: 44,
-                    padding: const EdgeInsets.symmetric(horizontal: 4),
-                    alignment: Alignment.center,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 8,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AppColors.surface,
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          _PulsingDot(active: isRunning),
-                          const SizedBox(width: 7),
-                          Text(
-                            elapsed,
-                            style: const TextStyle(
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.textPrimary,
-                              fontFeatures: [FontFeature.tabularFigures()],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-                Pressable(
                   semanticLabel: 'Finish workout',
                   onTap: onFinish,
                   child: Container(
@@ -2416,6 +2451,12 @@ class _WorkoutHeader extends StatelessWidget {
               ],
             ),
           ),
+          AnimatedSize(
+            duration: const Duration(milliseconds: 200),
+            curve: Curves.easeOut,
+            alignment: Alignment.topCenter,
+            child: below ?? const SizedBox(width: double.infinity),
+          ),
           SizedBox(
             height: 2,
             child: LayoutBuilder(
@@ -2433,63 +2474,6 @@ class _WorkoutHeader extends StatelessWidget {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _PulsingDot extends StatefulWidget {
-  final bool active;
-
-  const _PulsingDot({required this.active});
-
-  @override
-  State<_PulsingDot> createState() => _PulsingDotState();
-}
-
-class _PulsingDotState extends State<_PulsingDot>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 850),
-      lowerBound: 0.3,
-    );
-    if (widget.active) _controller.repeat(reverse: true);
-  }
-
-  @override
-  void didUpdateWidget(covariant _PulsingDot oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.active && !_controller.isAnimating) {
-      _controller.repeat(reverse: true);
-    } else if (!widget.active && _controller.isAnimating) {
-      _controller.stop();
-      _controller.value = 1;
-    }
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return FadeTransition(
-      opacity: _controller,
-      child: Container(
-        width: 6,
-        height: 6,
-        decoration: BoxDecoration(
-          color: widget.active ? AppColors.accentPrimary : AppColors.textMuted,
-          shape: BoxShape.circle,
-        ),
       ),
     );
   }

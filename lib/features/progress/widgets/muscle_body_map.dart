@@ -8,13 +8,13 @@ import 'package:xml/xml.dart';
 import '../../../core/theme/app_colors.dart';
 import '../insights_metrics.dart';
 
-/// The fill for each level of [MuscleSets.level]: untrained grey, then the
-/// accent from its dimmest to its full strength.
+/// The fill for each level of [MuscleSets.level]: untrained grey, then
+/// three blues up to the accent, far enough apart to tell at a glance on a
+/// figure a few points wide.
 const muscleLevelColors = [
   Color(0xFF2A2A2F),
-  Color(0xFF1F2C4D),
-  Color(0xFF294A8F),
-  Color(0xFF3364CC),
+  Color(0xFF24396B),
+  Color(0xFF2F57B0),
   AppColors.accentPrimary,
 ];
 
@@ -77,7 +77,7 @@ class MuscleBodyMap extends StatefulWidget {
   /// The female figure instead of the male one.
   final bool female;
 
-  /// Level 0–4 per group; a group left out is level 0.
+  /// Level 0–3 per group; a group left out is level 0.
   final Map<InsightMuscle, int> levels;
 
   /// The colour behind the figure — the strokes between muscles take it.
@@ -196,7 +196,7 @@ String colorMuscleSvg(
     for (final entry in _regions.entries)
       for (final region in entry.value)
         for (final id in region.svgIds)
-          id: _hex(muscleLevelColors[(levels[entry.key] ?? 0).clamp(0, 4)]),
+          id: _hex(muscleLevelColors[(levels[entry.key] ?? 0).clamp(0, muscleLevelColors.length - 1)]),
   };
   for (final element in document.descendantElements) {
     final id = element.getAttribute('id');
