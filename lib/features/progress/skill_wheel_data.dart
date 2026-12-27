@@ -197,12 +197,16 @@ WheelFamily? wheelFamilyFor(
   WheelNodeState Function(String exerciseId) stateOf, {
   bool Function(String exerciseId)? skippedOf,
 }) {
-  WheelNode node(String exerciseId) => WheelNode(
-        exerciseId: exerciseId,
-        name: ExerciseCatalog.findById(exerciseId)?.name ?? exerciseId,
-        state: stateOf(exerciseId),
-        skipped: skippedOf?.call(exerciseId) ?? false,
-      );
+  WheelNode node(String exerciseId) {
+    final exercise = ExerciseCatalog.findById(exerciseId);
+    return WheelNode(
+      exerciseId: exerciseId,
+      name: exercise?.name ?? exerciseId,
+      state: stateOf(exerciseId),
+      skipped: skippedOf?.call(exerciseId) ?? false,
+      chartLevel: exercise?.chartLevel,
+    );
+  }
 
   final foundationIds = category.pathFor(category.foundationBranchId);
   final branches = <WheelBranch>[];

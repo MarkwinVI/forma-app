@@ -27,11 +27,16 @@ class WheelNode {
   /// it, as before.
   final bool skipped;
 
+  /// How hard the step is, on the progression charts' scale of 1 (easiest)
+  /// to 16. Null where it is not known; the tree view then draws no levels.
+  final int? chartLevel;
+
   const WheelNode({
     required this.exerciseId,
     required this.name,
     required this.state,
     this.skipped = false,
+    this.chartLevel,
   });
 }
 

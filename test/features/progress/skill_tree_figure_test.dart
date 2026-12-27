@@ -55,7 +55,147 @@ WheelFamily _pullups({
       ],
     );
 
+/// The real Pull-ups tree's chart levels, step by step.
+WheelFamily _levelledPullups({bool training = true}) {
+  List<WheelNode> steps(String prefix, List<int> levels,
+          {List<WheelNodeState>? states}) =>
+      [
+        for (var i = 0; i < levels.length; i++)
+          WheelNode(
+            exerciseId: '$prefix-$i',
+            name: '$prefix step $i',
+            state: states?[i] ?? _locked,
+            chartLevel: levels[i],
+          ),
+      ];
+  return WheelFamily(
+    categoryId: 'pullups',
+    title: 'Pullups',
+    trunk: steps('Trunk', const [
+      1,
+      2,
+      2,
+      3
+    ], states: [
+      _mastered,
+      _mastered,
+      _mastered,
+      training ? _active : _mastered,
+    ]),
+    branches: [
+      WheelBranch(
+          id: 'l_sit', label: 'L-Sit', steps: steps('Lsit', const [4, 5])),
+      WheelBranch(
+          id: 'close_grip',
+          label: 'Close Grip',
+          steps: steps('Grip', const [3, 4, 6, 7, 7, 8])),
+      WheelBranch(
+          id: 'weighted',
+          label: 'Weighted',
+          steps: steps('Weighted', const [4, 5, 6, 7, 8, 9, 10])),
+      WheelBranch(
+          id: 'one_arm',
+          label: 'One Arm',
+          steps: steps('Arm', const [6, 8, 8, 9])),
+    ],
+  );
+}
+
 void main() {
+  group('SkillTreeLayout with difficulty levels', () {
+    const size = Size(390, 520);
+
+    test('names the levels the tree passes through, lowest first', () {
+      final layout = SkillTreeLayout(_levelledPullups(), size);
+      expect(
+        layout.bands.map((b) => b.level),
+        SkillLevel.values,
+      );
+      // They stack from the foot with nothing between them.
+      for (var i = 1; i < layout.bands.length; i++) {
+        expect(layout.bands[i].bottom, layout.bands[i - 1].top);
+        expect(layout.bands[i].top, lessThan(layout.bands[i].bottom));
+      }
+      // Pull-up, the step in training, is intermediate.
+      expect(layout.bands.map((b) => b.current), [false, true, false, false]);
+    });
+
+    test('every step sits inside its own level', () {
+      final family = _levelledPullups();
+      final layout = SkillTreeLayout(family, size);
+      for (var i = 0; i < family.flat.length; i++) {
+        final y = layout.points[i].dy;
+        final level = SkillLevel.of(family.flat[i].chartLevel!).index;
+        final band = layout.bands[level];
+        expect(y, inExclusiveRange(band.top, band.bottom));
+      }
+    });
+
+    test('a branch that starts hard starts high', () {
+      final family = _levelledPullups();
+      final layout = SkillTreeLayout(family, size);
+      // One Arm's first step is advanced; Weighted's is intermediate like
+      // the fork, a row above it.
+      final oneArmFirst = layout.points[layout.branchStarts[3]];
+      final weightedFirst = layout.points[layout.branchStarts[2]];
+      expect(layout.fork.dy - weightedFirst.dy, closeTo(layout.step, 0.01));
+      expect(layout.fork.dy - oneArmFirst.dy, closeTo(layout.step * 3, 0.01));
+    });
+
+    test('the tree keeps the whole width, its trunk in the centre', () {
+      final layout = SkillTreeLayout(_levelledPullups(), size);
+      expect(layout.points.first.dx, 195);
+      // The first branch's column is the page's first quarter, not pushed
+      // right by the level names.
+      final firstTip = layout.points[layout.branchStarts[1] - 1];
+      expect(firstTip.dx, closeTo(390 / 8, 0.01));
+      for (final p in layout.points) {
+        expect(p.dy, inInclusiveRange(0, size.height));
+      }
+    });
+
+    test('a step easier than the one before it is not drawn below it', () {
+      WheelNode step(int i, int level) => WheelNode(
+            exerciseId: 's$i',
+            name: 'Step $i',
+            state: _locked,
+            chartLevel: level,
+          );
+      final family = WheelFamily(
+        categoryId: 'core',
+        title: 'Core',
+        trunk: [step(0, 4), step(1, 1), step(2, 9)],
+        branches: const [],
+      );
+      final layout = SkillTreeLayout(family, size);
+      expect(layout.points[1].dy, lessThan(layout.points[0].dy));
+      expect(layout.points[2].dy, lessThan(layout.points[1].dy));
+      // Nothing is beginner or advanced here, so those are not named.
+      expect(layout.bands.map((b) => b.level),
+          [SkillLevel.intermediate, SkillLevel.elite]);
+    });
+
+    test('with no chart level known there are no levels', () {
+      final layout = SkillTreeLayout(_pullups(), size);
+      expect(layout.bands, isEmpty);
+      expect(layout.points.first.dx, 195);
+    });
+
+    testWidgets('the figure paints with its levels', (tester) async {
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            width: 390,
+            height: 520,
+            child: SkillTreeFigure(family: _levelledPullups(), focus: 3),
+          ),
+        ),
+      ));
+      expect(tester.takeException(), isNull);
+      expect(find.byType(SkillTreeFigure), findsOneWidget);
+    });
+  });
+
   group('SkillTreeLayout', () {
     const size = Size(390, 420);
 
