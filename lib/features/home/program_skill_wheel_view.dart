@@ -51,6 +51,14 @@ class ProgramSkillWheelView extends StatefulWidget {
   /// when the user backs out.
   final bool adding;
 
+  /// The tree is only looked at: no Edit, nothing to start, move or stop.
+  /// For a workout in progress, where the visit is to see where an exercise
+  /// sits and what comes before and after it.
+  final bool readOnly;
+
+  /// The step the tree opens on — see [SkillWheelScreen.initialExerciseId].
+  final String? initialExerciseId;
+
   const ProgramSkillWheelView({
     super.key,
     this.initialCategoryId,
@@ -58,6 +66,8 @@ class ProgramSkillWheelView extends StatefulWidget {
     this.source = 'program_tab',
     this.isolatedTree = false,
     this.adding = false,
+    this.readOnly = false,
+    this.initialExerciseId,
   });
 
   @override
@@ -209,8 +219,8 @@ class _ProgramSkillWheelViewState extends State<ProgramSkillWheelView> {
                     stepStats: bundle.stepStats,
                     activeCategoryIds: bundle.activeCategoryIds,
                     treeLocks: bundle.treeLocks,
-                    editable: true,
-                    startEditing: true,
+                    editable: !widget.readOnly,
+                    startEditing: !widget.readOnly,
                     source: widget.source,
                     onTrainNode: _trainNode,
                     onStopTraining: _stopTraining,
@@ -222,6 +232,7 @@ class _ProgramSkillWheelViewState extends State<ProgramSkillWheelView> {
                     isolatedTree: widget.isolatedTree,
                     adding: widget.adding,
                     initialCategoryId: widget.initialCategoryId,
+                    initialExerciseId: widget.initialExerciseId,
                     exitOnTreeBack:
                         widget.exitOnTreeBack || widget.isolatedTree,
                   ),

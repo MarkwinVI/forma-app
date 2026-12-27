@@ -150,7 +150,12 @@ class _ExerciseDetailViewState extends State<ExerciseDetailView> {
   Future<void> _loadRestPreference() async {
     final stored = await _restPreferencesService.loadRestIntervals();
     if (!mounted) return;
-    setState(() => _restSeconds = stored[widget.exercise.id] ?? 0);
+    setState(
+      () => _restSeconds = WorkoutRestPreferencesService.restFor(
+        stored,
+        widget.exercise.id,
+      ),
+    );
   }
 
   @override

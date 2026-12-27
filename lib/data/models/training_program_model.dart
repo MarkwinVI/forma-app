@@ -123,7 +123,7 @@ extension TrainingSessionTypeX on TrainingSessionType {
   String get label {
     switch (this) {
       case TrainingSessionType.fullBody:
-        return 'Today\'s Session';
+        return 'Full Body';
       case TrainingSessionType.push:
         return 'Push Day';
       case TrainingSessionType.pull:

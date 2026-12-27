@@ -62,16 +62,19 @@ double summaryMetricValue(
   ExerciseSummaryMetric metric,
   List<ExerciseSet> sets,
 ) {
+  // The "best" readings are of sets done well; a set logged with poor form
+  // still counts in every total.
+  final goodForm = sets.where((set) => !set.poorForm);
   switch (metric) {
     case ExerciseSummaryMetric.totalReps:
       return sets.fold<double>(0, (sum, set) => sum + set.reps);
     case ExerciseSummaryMetric.bestSet:
-      return sets.fold<double>(
+      return goodForm.fold<double>(
         0,
         (best, set) => set.reps > best ? set.reps.toDouble() : best,
       );
     case ExerciseSummaryMetric.heaviestWeight:
-      return sets.fold<double>(
+      return goodForm.fold<double>(
         0,
         (best, set) => set.weightKg > best ? set.weightKg : best,
       );
@@ -81,7 +84,7 @@ double summaryMetricValue(
         (sum, set) => sum + set.reps * set.weightKg,
       );
     case ExerciseSummaryMetric.bestTime:
-      return sets.fold<double>(
+      return goodForm.fold<double>(
         0,
         (best, set) =>
             set.durationSeconds > best ? set.durationSeconds.toDouble() : best,

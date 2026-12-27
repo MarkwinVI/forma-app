@@ -81,4 +81,23 @@ void main() {
       lessThan(topOf('L-Sit Hold (Foot-Supported)')),
     );
   });
+
+  testWidgets("a tree step's menu offers its skill tree, to look at",
+      (tester) async {
+    tester.view.physicalSize = const Size(393 * 3, 852 * 6);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      MaterialApp(home: LiveWorkoutView(recommendation: pullDay())),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
+    await tester.tap(find.byIcon(Icons.more_horiz_rounded).first);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
+    expect(find.text('View in skill tree'), findsOneWidget);
+  });
 }

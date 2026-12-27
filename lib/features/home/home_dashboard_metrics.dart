@@ -1796,10 +1796,11 @@ class HomeDashboardMetricsCalculator {
 
       isTimed =
           isTimed || match.isTimed || match.sets.any((set) => set.isTimed);
-      final bestSet = match.sets.fold<int>(
-        0,
-        (best, set) => set.value > best ? set.value : best,
-      );
+      // Bests are read from good-form sets only.
+      final bestSet = match.sets.where((set) => !set.poorForm).fold<int>(
+            0,
+            (best, set) => set.value > best ? set.value : best,
+          );
       if (bestSet > personalBest) {
         personalBest = bestSet;
       }

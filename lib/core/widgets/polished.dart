@@ -105,6 +105,9 @@ class Pressable extends StatefulWidget {
   final Widget child;
   final VoidCallback? onTap;
 
+  /// A second action behind press and hold. Only read when [onTap] is set.
+  final VoidCallback? onLongPress;
+
   /// Accessible name. When set, the child's own semantics are replaced by it.
   final String? semanticLabel;
 
@@ -118,6 +121,7 @@ class Pressable extends StatefulWidget {
     super.key,
     required this.child,
     this.onTap,
+    this.onLongPress,
     this.semanticLabel,
     this.semanticValue,
     this.selected,
@@ -141,6 +145,7 @@ class _PressableState extends State<Pressable> {
     if (enabled) {
       body = GestureDetector(
         onTap: widget.onTap,
+        onLongPress: widget.onLongPress,
         onTapDown: (_) => setState(() => _pressed = true),
         onTapUp: (_) => setState(() => _pressed = false),
         onTapCancel: () => setState(() => _pressed = false),
@@ -170,6 +175,7 @@ class _PressableState extends State<Pressable> {
         // The tap action is declared here, not left to the GestureDetector:
         // an explicit label excludes the child's semantics, action included.
         onTap: widget.onTap,
+        onLongPress: enabled ? widget.onLongPress : null,
         excludeSemantics: widget.semanticLabel != null,
         child: body,
       ),

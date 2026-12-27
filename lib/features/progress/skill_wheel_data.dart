@@ -257,7 +257,12 @@ Map<String, WheelStepStats> buildWheelStepStats({
   for (final workout in pastWorkouts) {
     for (final item in workout.exercises) {
       if (item.sets.isEmpty) continue;
-      final volume = item.sets.fold<int>(0, (sum, set) => sum + set.value);
+      // Good-form sets only, the way mastery itself is judged: a bar that
+      // filled on a poor-form set would show a step as reached that the
+      // ladder never moved.
+      final volume = item.sets
+          .where((set) => !set.poorForm)
+          .fold<int>(0, (sum, set) => sum + set.value);
       final movement = ExerciseCatalog.movementIdFor(item.exerciseId);
       if (volume > (bestByMovement[movement] ?? 0)) {
         bestByMovement[movement] = volume;

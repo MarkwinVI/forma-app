@@ -22,6 +22,7 @@
 		FA0000000000000000000015 /* LiveWorkoutActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA0000000000000000000006 /* LiveWorkoutActivityAttributes.swift */; };
 		FA0000000000000000000016 /* LiveWorkoutIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA0000000000000000000007 /* LiveWorkoutIntents.swift */; };
 		FA0000000000000000000017 /* LiveWorkoutActivityController.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA0000000000000000000008 /* LiveWorkoutActivityController.swift */; };
+		FA0000000000000000000042 /* RestChimePlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA0000000000000000000041 /* RestChimePlayer.swift */; };
 		FA0000000000000000000018 /* WorkoutActivityExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = FA0000000000000000000001 /* WorkoutActivityExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		FA0000000000000000000019 /* rest_over.caf in Resources */ = {isa = PBXBuildFile; fileRef = FA0000000000000000000009 /* rest_over.caf */; };
 		FA0000000000000000000035 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = FA0000000000000000000036 /* PrivacyInfo.xcprivacy */; };
@@ -94,6 +95,7 @@
 		FA0000000000000000000006 /* LiveWorkoutActivityAttributes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveWorkoutActivityAttributes.swift; sourceTree = "<group>"; };
 		FA0000000000000000000007 /* LiveWorkoutIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveWorkoutIntents.swift; sourceTree = "<group>"; };
 		FA0000000000000000000008 /* LiveWorkoutActivityController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveWorkoutActivityController.swift; sourceTree = "<group>"; };
+		FA0000000000000000000041 /* RestChimePlayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RestChimePlayer.swift; sourceTree = "<group>"; };
 		FA0000000000000000000009 /* rest_over.caf */ = {isa = PBXFileReference; lastKnownFileType = audio.caf; path = rest_over.caf; sourceTree = "<group>"; };
 		FA0000000000000000000036 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -181,6 +183,7 @@
 				FA0000000000000000000006 /* LiveWorkoutActivityAttributes.swift */,
 				FA0000000000000000000007 /* LiveWorkoutIntents.swift */,
 				FA0000000000000000000008 /* LiveWorkoutActivityController.swift */,
+				FA0000000000000000000041 /* RestChimePlayer.swift */,
 				74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */,
 			);
 			path = Runner;
@@ -401,6 +404,7 @@
 				FA0000000000000000000015 /* LiveWorkoutActivityAttributes.swift in Sources */,
 				FA0000000000000000000016 /* LiveWorkoutIntents.swift in Sources */,
 				FA0000000000000000000017 /* LiveWorkoutActivityController.swift in Sources */,
+				FA0000000000000000000042 /* RestChimePlayer.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

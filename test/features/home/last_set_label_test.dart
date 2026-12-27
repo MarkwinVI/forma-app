@@ -73,4 +73,22 @@ void main() {
       expect(previousSetLabel(_exercise(), const ExerciseSet()), '–');
     });
   });
+
+  group('lastSessionSetAt', () {
+    const logged = [ExerciseSet(reps: 8, weightKg: 60)];
+
+    test('gives the set logged at that position', () {
+      expect(lastSessionSetAt(logged, 0)?.reps, 8);
+    });
+
+    test('a set left undone last time has no last value', () {
+      expect(lastSessionSetAt(logged, 1), isNull);
+      expect(previousSetLabel(_exercise(), lastSessionSetAt(logged, 2)), '–');
+    });
+
+    test('no history gives nothing', () {
+      expect(lastSessionSetAt(null, 0), isNull);
+      expect(lastSessionSetAt(const [], 0), isNull);
+    });
+  });
 }

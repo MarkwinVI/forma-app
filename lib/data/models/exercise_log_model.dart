@@ -4,11 +4,16 @@ class ExerciseSet {
   final double weightKg;
   final String? notes;
 
+  /// The user marked the set as done with poor form. It is logged like any
+  /// other set, and left out of what moves a target up.
+  final bool poorForm;
+
   const ExerciseSet({
     this.reps = 0,
     this.durationSeconds = 0,
     this.weightKg = 0,
     this.notes,
+    this.poorForm = false,
   });
 
   Map<String, dynamic> toJson() => {
@@ -16,6 +21,7 @@ class ExerciseSet {
         if (durationSeconds > 0) 'duration_seconds': durationSeconds,
         'weight_kg': weightKg,
         if (notes != null) 'notes': notes,
+        if (poorForm) 'poor_form': true,
       };
 
   factory ExerciseSet.fromJson(Map<String, dynamic> json) => ExerciseSet(
@@ -23,6 +29,7 @@ class ExerciseSet {
         durationSeconds: json['duration_seconds'] as int? ?? 0,
         weightKg: (json['weight_kg'] as num?)?.toDouble() ?? 0,
         notes: json['notes'] as String?,
+        poorForm: json['poor_form'] as bool? ?? false,
       );
 }
 

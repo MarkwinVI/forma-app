@@ -123,6 +123,10 @@ class SkillWheelScreen extends StatefulWidget {
   /// away. The hint strip still says what a tap does.
   final bool adding;
 
+  /// With [isolatedTree]: the step the tree opens on, instead of the one
+  /// being trained — for a host that came from a particular exercise.
+  final String? initialExerciseId;
+
   const SkillWheelScreen({
     super.key,
     required this.families,
@@ -146,6 +150,7 @@ class SkillWheelScreen extends StatefulWidget {
     this.exitOnTreeBack = false,
     this.isolatedTree = false,
     this.adding = false,
+    this.initialExerciseId,
   });
 
   @override
@@ -224,7 +229,11 @@ class _SkillWheelScreenState extends State<SkillWheelScreen>
         // The tree is the screen from the first frame — no fly-in from an
         // overview this visit never shows.
         _sel = index;
-        _focus = widget.families[index].activeFlatIndex;
+        final family = widget.families[index];
+        final asked = family.flat.indexWhere(
+          (node) => node.exerciseId == widget.initialExerciseId,
+        );
+        _focus = asked >= 0 ? asked : family.activeFlatIndex;
         _treeIndex = index;
         _treeT.value = 1;
         _reportTreeOpened(index);

@@ -326,6 +326,8 @@ class ExerciseLogService {
       final rowId = map['exercise_id'] as String;
       for (final rawSet in map['sets'] as List<dynamic>? ?? const []) {
         final set = ExerciseSet.fromJson(rawSet as Map<String, dynamic>);
+        // A set logged with poor form is history, not a best to beat.
+        if (set.poorForm) continue;
         final value = set.durationSeconds > 0 ? set.durationSeconds : set.reps;
         for (final id in exerciseIds) {
           if (ExerciseCatalog.sameMovement(id, rowId) &&
@@ -410,6 +412,7 @@ class ExerciseLogService {
           value: isTimed ? set.durationSeconds : set.reps,
           isTimed: isTimed,
           weightKg: set.weightKg,
+          poorForm: set.poorForm,
         ),
       );
     }

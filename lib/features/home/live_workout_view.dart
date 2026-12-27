@@ -23,6 +23,7 @@ import '../../data/services/dev_clock_service.dart';
 import '../../data/services/exercise_log_service.dart';
 import '../../data/services/exercise_progression_service.dart';
 import '../../data/services/live_activity_service.dart';
+import '../../data/services/poor_form_hint_service.dart';
 import '../../data/services/progress_service.dart';
 import '../../data/services/training_program_store_service.dart';
 import '../../data/services/user_profile_service.dart';
@@ -36,6 +37,7 @@ import 'workout_analytics.dart';
 import 'finished_workout_view.dart';
 import 'hold_timer_view.dart';
 import 'program_day_items.dart';
+import 'program_skill_wheel_view.dart';
 
 const _workoutDanger = Color(0xFFF2564A);
 
@@ -61,6 +63,30 @@ Widget _noContextMenu(BuildContext context, EditableTextState state) =>
 
 /// Rest presets offered by the rest sheet (seconds). "0" means off.
 const _restOptions = <int>[0, 30, 60, 90, 120, 150, 180];
+
+/// Which exercise the Live Activity shows, as an index into the session's
+/// list, given whether each one still [hasOpenSet] and where the last ticked
+/// set was ([lastLoggedIndex], null or negative when there is none).
+///
+/// It stays with the exercise being trained, then moves on to the next one
+/// down the list with a set open. Exercises skipped above it come back only
+/// once nothing below is left; with every set done it rests on the last.
+@visibleForTesting
+int? activityExerciseIndex({
+  required List<bool> hasOpenSet,
+  required int? lastLoggedIndex,
+}) {
+  if (hasOpenSet.isEmpty) return null;
+  final from =
+      lastLoggedIndex == null || lastLoggedIndex < 0 ? 0 : lastLoggedIndex;
+  for (var i = from; i < hasOpenSet.length; i++) {
+    if (hasOpenSet[i]) return i;
+  }
+  for (var i = 0; i < from; i++) {
+    if (hasOpenSet[i]) return i;
+  }
+  return hasOpenSet.length - 1;
+}
 
 class LiveWorkoutView extends StatefulWidget {
   final DailyTrainingRecommendation recommendation;
@@ -91,7 +117,11 @@ class _LiveWorkoutViewState extends State<LiveWorkoutView>
   late final String _analyticsWorkoutId;
   late List<TrainingRecommendationItem> _sessionItems;
   late Map<String, List<_WorkoutSetDraft>> _setDrafts;
-  late Map<String, int> _restSecondsByExercise;
+
+  /// Every rest the user has picked, by exercise id — not only this
+  /// session's exercises, so one added or swapped in mid-workout has its own.
+  /// Read through [_restFor], which gives the default to the rest.
+  Map<String, int> _restSecondsByExercise = {};
   final Map<String, ValueNotifier<List<ExerciseSet>>> _liveSetNotifiers = {};
   Map<String, ExerciseStatus> _progressMap = {};
   Map<String, ExerciseProgress> _progressRows = {};
@@ -107,6 +137,16 @@ class _LiveWorkoutViewState extends State<LiveWorkoutView>
   Duration? _pausedRestRemaining;
   DateTime? _pausedAt;
   bool _isRunning = true;
+
+  /// The exercise a set was last ticked on. The Live Activity follows it, so
+  /// an exercise skipped earlier in the list does not hold the lock screen.
+  String? _lastLoggedExerciseId;
+
+  /// Whether the line that teaches press and hold on the tick is still due.
+  /// It sits under the exercise a set was last ticked on (the first one until
+  /// then), and goes for good once a form has been picked that way.
+  final _poorFormHintService = PoorFormHintService();
+  bool _showPoorFormHint = false;
 
   /// Number of reps fields currently focused; drives the hide-keyboard button.
   int _repFocusCount = 0;
@@ -160,10 +200,10 @@ class _LiveWorkoutViewState extends State<LiveWorkoutView>
       for (final item in _sessionItems)
         item.exercise.id: _initialSetDrafts(item),
     };
-    _restSecondsByExercise = {
-      for (final item in _sessionItems) item.exercise.id: 0,
-    };
     _setWakelock(true);
+    _poorFormHintService.beginWorkout().then((show) {
+      if (show && mounted) setState(() => _showPoorFormHint = true);
+    });
     _restoreDraft();
     _loadProgressMap();
     _loadRestPreferences();
@@ -189,7 +229,7 @@ class _LiveWorkoutViewState extends State<LiveWorkoutView>
         // Rest is over: the phone says so in the hand as well as out loud,
         // since it is usually face-down or in a pocket by now.
         HapticFeedback.mediumImpact();
-        if (!WorkoutNotificationService.instance.soundHandledByNotification) {
+        if (!WorkoutNotificationService.instance.restSoundHandled) {
           SystemSound.play(SystemSoundType.alert);
         }
       }
@@ -303,6 +343,7 @@ class _LiveWorkoutViewState extends State<LiveWorkoutView>
                     'completed': set.completed,
                     'isEdited': set.isEdited,
                     'weightEdited': set.weightEdited,
+                    if (set.poorForm) 'poorForm': true,
                   },
               ],
             },
@@ -386,6 +427,7 @@ class _LiveWorkoutViewState extends State<LiveWorkoutView>
               completed: set['completed'] as bool? ?? false,
               isEdited: set['isEdited'] as bool? ?? false,
               weightEdited: set['weightEdited'] as bool? ?? false,
+              poorForm: set['poorForm'] as bool? ?? false,
             ),
         ];
       }
@@ -397,10 +439,6 @@ class _LiveWorkoutViewState extends State<LiveWorkoutView>
         _planEdited = true;
         _sessionItems = items;
         _setDrafts = {..._setDrafts, ...drafts};
-        _restSecondsByExercise = {
-          for (final item in items)
-            item.exercise.id: _restSecondsByExercise[item.exercise.id] ?? 0,
-        };
       });
       for (final item in items) {
         _liveSetNotifiers[item.exercise.id]?.value =
@@ -438,12 +476,13 @@ class _LiveWorkoutViewState extends State<LiveWorkoutView>
     if (!mounted) return;
 
     setState(() {
-      _restSecondsByExercise = {
-        for (final item in _sessionItems)
-          item.exercise.id: stored[item.exercise.id] ?? 0,
-      };
+      // A pick made before the saved ones arrived is the newer choice.
+      _restSecondsByExercise = {...stored, ..._restSecondsByExercise};
     });
   }
+
+  int _restFor(String exerciseId) =>
+      WorkoutRestPreferencesService.restFor(_restSecondsByExercise, exerciseId);
 
   /// What each exercise was last done with. Arrives after the first frame, so
   /// any row the user has not touched yet is rebuilt with its history: the
@@ -653,14 +692,11 @@ class _LiveWorkoutViewState extends State<LiveWorkoutView>
         );
   }
 
-  /// Last session's set at [index], or its final set once this session has run
-  /// longer than that one did — an extra set carries the load you finished on
-  /// rather than dropping back to nothing.
-  ExerciseSet? _lastSetFor(TrainingRecommendationItem item, int index) {
-    final sets = _lastSets[item.exercise.id];
-    if (sets == null || sets.isEmpty) return null;
-    return sets[index.clamp(0, sets.length - 1)];
-  }
+  /// Last session's set at [index], or null once this session has more sets
+  /// than that one logged: the LAST column says what that set was, and a set
+  /// left undone last time was nothing.
+  ExerciseSet? _lastSetFor(TrainingRecommendationItem item, int index) =>
+      lastSessionSetAt(_lastSets[item.exercise.id], index);
 
   List<_WorkoutSetDraft> _initialSetDrafts(TrainingRecommendationItem item) {
     final target = _prescribedTargetFor(item);
@@ -674,13 +710,17 @@ class _LiveWorkoutViewState extends State<LiveWorkoutView>
       item.plannedSets ?? target.sets,
       (index) {
         final last = _lastSetFor(item, index);
+        // A set past the ones logged last time still opens on the load that
+        // session finished on, rather than dropping back to nothing.
+        final lastWeightKg =
+            last?.weightKg ?? _lastSets[item.exercise.id]?.lastOrNull?.weightKg;
         // A rung with a weight formula opens on the load the rung asks for —
         // history may be a lighter sibling rung of the same movement, and a
         // ladder's whole point is the heavier bar. Everything else opens on
         // last session's load.
         final weightKg = item.exercise.weightFormula != null
-            ? _goalWeightFor(item) ?? last?.weightKg
-            : last?.weightKg ?? _goalWeightFor(item);
+            ? _goalWeightFor(item) ?? lastWeightKg
+            : lastWeightKg ?? _goalWeightFor(item);
         return _WorkoutSetDraft(
           number: index + 1,
           target: target.value,
@@ -720,6 +760,7 @@ class _LiveWorkoutViewState extends State<LiveWorkoutView>
             reps: isTimed ? 0 : set.target,
             durationSeconds: isTimed ? set.target : 0,
             weightKg: item.exercise.isWeighted ? set.weightKg : 0,
+            poorForm: set.poorForm,
           ),
     ];
   }
@@ -805,7 +846,8 @@ class _LiveWorkoutViewState extends State<LiveWorkoutView>
     final sets = _setsFor(item).map(
       (set) {
         if (set.number == number) {
-          return set.copyWith(completed: shouldComplete);
+          // A set logged again starts over as good form.
+          return set.copyWith(completed: shouldComplete, poorForm: false);
         }
         if (propagateWeight != null && !set.completed && !set.weightEdited) {
           return set.copyWith(weightKg: propagateWeight);
@@ -814,11 +856,33 @@ class _LiveWorkoutViewState extends State<LiveWorkoutView>
       },
     ).toList();
 
+    if (shouldComplete) _lastLoggedExerciseId = item.exercise.id;
     _replaceSets(item, sets);
     if (shouldComplete) {
       _startRestTimer(item);
     } else if (_activeRestTimer?.exerciseId == item.exercise.id) {
       _clearActiveRestTimer();
+    }
+  }
+
+  /// Press and hold on a set's tick asks how the form was. A set not logged
+  /// yet is logged with the answer; a logged one only changes its mark. The
+  /// set is saved either way: poor form just keeps it out of what moves a
+  /// target up.
+  void _setSetForm(
+    TrainingRecommendationItem item,
+    int number, {
+    required bool poorForm,
+  }) {
+    final current = _setsFor(item).firstWhere((set) => set.number == number);
+    if (!current.completed) _toggleSet(item, number);
+    _replaceSets(item, [
+      for (final set in _setsFor(item))
+        set.number == number ? set.copyWith(poorForm: poorForm) : set,
+    ]);
+    if (_showPoorFormHint) {
+      setState(() => _showPoorFormHint = false);
+      unawaited(_poorFormHintService.markUsed());
     }
   }
 
@@ -972,10 +1036,6 @@ class _LiveWorkoutViewState extends State<LiveWorkoutView>
         nextItem.exercise.id:
             _setDrafts[nextItem.exercise.id] ?? _initialSetDrafts(nextItem),
       };
-      _restSecondsByExercise = {
-        ..._restSecondsByExercise,
-        nextItem.exercise.id: _restSecondsByExercise[nextItem.exercise.id] ?? 0,
-      };
     });
     _syncLiveActivity();
     _scheduleDraftSave();
@@ -1014,10 +1074,6 @@ class _LiveWorkoutViewState extends State<LiveWorkoutView>
         ..._setDrafts,
         replacementId: _setDrafts[replacementId] ?? _initialSetDrafts(nextItem),
       };
-      _restSecondsByExercise = {
-        ..._restSecondsByExercise,
-        replacementId: _restSecondsByExercise[replacementId] ?? 0,
-      };
       if (_activeRestTimer?.exerciseId == currentItem.exercise.id) {
         _activeRestTimer = null;
         _pausedRestRemaining = null;
@@ -1051,7 +1107,7 @@ class _LiveWorkoutViewState extends State<LiveWorkoutView>
   // ── Rest timer ────────────────────────────────────────────────────
 
   void _startRestTimer(TrainingRecommendationItem item) {
-    final restSeconds = _restSecondsByExercise[item.exercise.id] ?? 0;
+    final restSeconds = _restFor(item.exercise.id);
     if (restSeconds <= 0) return;
 
     setState(() {
@@ -1105,23 +1161,19 @@ class _LiveWorkoutViewState extends State<LiveWorkoutView>
     _liveActivityService.update(_liveActivityState());
   }
 
-  /// The exercise the Live Activity is about: the one being rested from
-  /// while its sets are unfinished, otherwise the first exercise (in the
-  /// order the list shows) with a set still open, otherwise the final one.
+  /// The exercise the Live Activity is about; see [activityExerciseIndex].
   TrainingRecommendationItem? _currentItemForActivity() {
-    final restId = _activeRestTimer?.exerciseId;
-    if (restId != null) {
-      for (final item in _sessionItems) {
-        if (item.exercise.id == restId &&
-            _setsFor(item).any((set) => !set.completed)) {
-          return item;
-        }
-      }
-    }
-    for (final item in _sessionItems) {
-      if (_setsFor(item).any((set) => !set.completed)) return item;
-    }
-    return _sessionItems.isEmpty ? null : _sessionItems.last;
+    final lastLoggedId = _lastLoggedExerciseId;
+    final index = activityExerciseIndex(
+      hasOpenSet: [
+        for (final item in _sessionItems)
+          _setsFor(item).any((set) => !set.completed),
+      ],
+      lastLoggedIndex: lastLoggedId == null
+          ? null
+          : _sessionItems.indexWhere((it) => it.exercise.id == lastLoggedId),
+    );
+    return index == null ? null : _sessionItems[index];
   }
 
   LiveWorkoutActivityState _liveActivityState() {
@@ -1241,7 +1293,7 @@ class _LiveWorkoutViewState extends State<LiveWorkoutView>
       isScrollControlled: true,
       builder: (context) => _RestPickerSheet(
         exerciseName: item.exercise.name,
-        currentValue: _restSecondsByExercise[item.exercise.id] ?? 0,
+        currentValue: _restFor(item.exercise.id),
       ),
     );
 
@@ -1290,6 +1342,7 @@ class _LiveWorkoutViewState extends State<LiveWorkoutView>
               value: set.target,
               isTimed: isTimed,
               weightKg: item.exercise.isWeighted ? set.weightKg : 0,
+              poorForm: set.poorForm,
             ),
           )
           .toList();
@@ -1434,6 +1487,23 @@ class _LiveWorkoutViewState extends State<LiveWorkoutView>
     );
   }
 
+  /// The exercise's tree, opened on the exercise and only to look at: where
+  /// it sits, what came before it and what comes next. Changing what is
+  /// trained stays with the Program tab, out of a workout in progress.
+  Future<void> _openSkillTree(TrainingRecommendationItem item) async {
+    await Navigator.of(context, rootNavigator: true).push<void>(
+      MaterialPageRoute(
+        builder: (_) => ProgramSkillWheelView(
+          initialCategoryId: item.sourceSkillCategoryId,
+          initialExerciseId: item.exercise.id,
+          isolatedTree: true,
+          readOnly: true,
+          source: 'live_workout',
+        ),
+      ),
+    );
+  }
+
   /// One list, in the order the workout runs — the same single-section page
   /// the program's workout editor uses, so a day reorders the same way in
   /// both places.
@@ -1526,6 +1596,10 @@ class _LiveWorkoutViewState extends State<LiveWorkoutView>
         item: item,
         targetLabel: _targetSummary(item),
         canReorder: canReorder,
+        // Only a step of a tree has a tree to show; a library exercise
+        // shares a movement's id without being on it.
+        inSkillTree:
+            item.sourceSkillCategoryId.isNotEmpty && !item.exercise.isLibrary,
       ),
     );
 
@@ -1537,6 +1611,9 @@ class _LiveWorkoutViewState extends State<LiveWorkoutView>
         break;
       case _ExerciseAction.trends:
         await _openExerciseTrends(item);
+        break;
+      case _ExerciseAction.viewInSkillTree:
+        await _openSkillTree(item);
         break;
       case _ExerciseAction.reorderExercises:
         await _openReorderExercises();
@@ -1646,9 +1723,8 @@ class _LiveWorkoutViewState extends State<LiveWorkoutView>
                                   ? _prescribedTargetFor(_sessionItems[i]).value
                                   : null,
                               goalWeightKg: _goalWeightFor(_sessionItems[i]),
-                              restSeconds: _restSecondsByExercise[
-                                      _sessionItems[i].exercise.id] ??
-                                  0,
+                              restSeconds:
+                                  _restFor(_sessionItems[i].exercise.id),
                               onToggleSet: (number) =>
                                   _toggleSet(_sessionItems[i], number),
                               onValueChanged: (number, value) =>
@@ -1661,6 +1737,15 @@ class _LiveWorkoutViewState extends State<LiveWorkoutView>
                               ),
                               onRemoveSet: (number) =>
                                   _removeSet(_sessionItems[i], number),
+                              onSetForm: (number, poorForm) => _setSetForm(
+                                _sessionItems[i],
+                                number,
+                                poorForm: poorForm,
+                              ),
+                              showPoorFormHint: _showPoorFormHint &&
+                                  (_lastLoggedExerciseId ??
+                                          _sessionItems.first.exercise.id) ==
+                                      _sessionItems[i].exercise.id,
                               onRepFocusChanged: _onRepFocusChanged,
                               onAddSet: () => _addSet(_sessionItems[i]),
                               onRestTap: () =>
@@ -2428,6 +2513,12 @@ class _WorkoutExerciseCard extends StatelessWidget {
   final void Function(int number, int value) onValueChanged;
   final void Function(int number, double weightKg) onWeightChanged;
   final void Function(int number) onRemoveSet;
+
+  /// A form was picked from the menu behind press and hold on a tick.
+  final void Function(int number, bool poorForm) onSetForm;
+
+  /// Shows the line that teaches press and hold, under this exercise's sets.
+  final bool showPoorFormHint;
   final ValueChanged<bool> onRepFocusChanged;
   final VoidCallback onAddSet;
   final VoidCallback onRestTap;
@@ -2450,6 +2541,8 @@ class _WorkoutExerciseCard extends StatelessWidget {
     required this.onValueChanged,
     required this.onWeightChanged,
     required this.onRemoveSet,
+    required this.onSetForm,
+    required this.showPoorFormHint,
     required this.onRepFocusChanged,
     required this.onAddSet,
     required this.onRestTap,
@@ -2615,6 +2708,18 @@ class _WorkoutExerciseCard extends StatelessWidget {
               ),
             ),
             for (final set in sets) _buildSetRow(context, set),
+            if (showPoorFormHint)
+              const Padding(
+                padding: EdgeInsets.only(top: 12),
+                child: Text(
+                  'Press and hold the log button to rate your form.',
+                  style: TextStyle(
+                    fontSize: 13,
+                    height: 1.45,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+              ),
             Pressable(
               semanticLabel: 'Add set',
               onTap: onAddSet,
@@ -2744,37 +2849,26 @@ class _WorkoutExerciseCard extends StatelessWidget {
                 onChanged: (value) => onValueChanged(set.number, value),
                 onFocusChanged: onRepFocusChanged,
               ),
-        trailing: Pressable(
-          selected: set.completed,
-          semanticLabel: set.completed
-              ? 'Set ${set.number} done'
-              : 'Mark set ${set.number} done',
-          onTap: () => onToggleSet(set.number),
-          // A 24pt tick inside a 44×44 hit box, held to the right edge
-          // where the tick has always sat.
-          child: Container(
-            width: 44,
-            height: 44,
-            alignment: Alignment.centerRight,
-            padding: const EdgeInsets.only(right: 8),
+        trailing: Builder(
+          builder: (tickContext) => Pressable(
+            selected: set.completed,
+            semanticLabel: set.poorForm
+                ? 'Set ${set.number} done, poor form'
+                : set.completed
+                    ? 'Set ${set.number} done'
+                    : 'Mark set ${set.number} done',
+            onTap: () => onToggleSet(set.number),
+            onLongPress: () => _pickForm(tickContext, set),
+            // A 24pt tick inside a 44×44 hit box, held to the right edge
+            // where the tick has always sat.
             child: Container(
-              width: 24,
-              height: 24,
-              decoration: BoxDecoration(
-                color: set.completed ? AppColors.green : Colors.transparent,
-                shape: BoxShape.circle,
-                border: set.completed
-                    ? null
-                    : Border.all(color: AppColors.surface3, width: 1.5),
-              ),
-              alignment: Alignment.center,
-              // The tick is always there — gray while the set waits, dark
-              // on green once it is logged, the way every other done-state
-              // tick in the app is drawn.
-              child: Icon(
-                Icons.check_rounded,
-                size: 14,
-                color: set.completed ? AppColors.bg : AppColors.textMuted,
+              width: 44,
+              height: 44,
+              alignment: Alignment.centerRight,
+              padding: const EdgeInsets.only(right: 8),
+              child: _SetTick(
+                logged: set.completed,
+                poorForm: set.poorForm,
               ),
             ),
           ),
@@ -2826,6 +2920,113 @@ class _WorkoutExerciseCard extends StatelessWidget {
       ),
       onDismissed: (_) => onRemoveSet(set.number),
       child: row,
+    );
+  }
+
+  /// The menu behind press and hold on a tick: good form or poor form,
+  /// opened right under the tick so the choice is one short move away.
+  Future<void> _pickForm(BuildContext tickContext, _WorkoutSetDraft set) async {
+    HapticFeedback.mediumImpact();
+    final box = tickContext.findRenderObject()! as RenderBox;
+    final overlay =
+        Overlay.of(tickContext).context.findRenderObject()! as RenderBox;
+    final topLeft = box.localToGlobal(Offset.zero, ancestor: overlay);
+    final bottom = topLeft.dy + box.size.height;
+    final poorForm = await showMenu<bool>(
+      context: tickContext,
+      position: RelativeRect.fromLTRB(
+        topLeft.dx,
+        bottom,
+        overlay.size.width - topLeft.dx - box.size.width,
+        overlay.size.height - bottom,
+      ),
+      color: AppColors.surface2,
+      surfaceTintColor: Colors.transparent,
+      elevation: 12,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      menuPadding: const EdgeInsets.symmetric(vertical: 4),
+      items: const [
+        PopupMenuItem(
+          value: false,
+          height: 48,
+          child: _FormOption(label: 'Good form', poorForm: false),
+        ),
+        PopupMenuDivider(height: 1),
+        PopupMenuItem(
+          value: true,
+          height: 48,
+          child: _FormOption(label: 'Poor form', poorForm: true),
+        ),
+      ],
+    );
+    if (poorForm != null) onSetForm(set.number, poorForm);
+  }
+}
+
+/// A set's tick: gray while the set waits, dark on green once it is logged
+/// (the way every other done-state tick in the app is drawn), and a wave on
+/// amber when it was logged with poor form, so the mark is a shape as well
+/// as a colour.
+class _SetTick extends StatelessWidget {
+  final bool logged;
+  final bool poorForm;
+
+  const _SetTick({required this.logged, required this.poorForm});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 24,
+      height: 24,
+      decoration: BoxDecoration(
+        color: poorForm
+            ? AppColors.amber
+            : logged
+                ? AppColors.green
+                : Colors.transparent,
+        shape: BoxShape.circle,
+        border:
+            logged ? null : Border.all(color: AppColors.surface3, width: 1.5),
+      ),
+      alignment: Alignment.center,
+      child: poorForm
+          ? const CustomPaint(
+              key: ValueKey('poor-form-mark'),
+              size: Size(14, 14),
+              painter: _PoorFormMarkPainter(AppColors.bg),
+            )
+          : Icon(
+              Icons.check_rounded,
+              size: 14,
+              color: logged ? AppColors.bg : AppColors.textMuted,
+            ),
+    );
+  }
+}
+
+/// One line of the form menu: the tick the choice leaves on the set, then
+/// its name.
+class _FormOption extends StatelessWidget {
+  final String label;
+  final bool poorForm;
+
+  const _FormOption({required this.label, required this.poorForm});
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        _SetTick(logged: true, poorForm: poorForm),
+        const SizedBox(width: 12),
+        Text(
+          label,
+          style: const TextStyle(
+            fontSize: 15,
+            fontWeight: FontWeight.w600,
+            color: AppColors.textPrimary,
+          ),
+        ),
+      ],
     );
   }
 }
@@ -3033,11 +3234,13 @@ class _ExerciseMenuSheet extends StatelessWidget {
   final TrainingRecommendationItem item;
   final String targetLabel;
   final bool canReorder;
+  final bool inSkillTree;
 
   const _ExerciseMenuSheet({
     required this.item,
     required this.targetLabel,
     required this.canReorder,
+    required this.inSkillTree,
   });
 
   @override
@@ -3118,6 +3321,12 @@ class _ExerciseMenuSheet extends StatelessWidget {
                 withDivider: true,
                 onTap: () => pick(_ExerciseAction.trends),
               ),
+              if (inSkillTree)
+                _SheetRow(
+                  label: 'View in skill tree',
+                  withDivider: true,
+                  onTap: () => pick(_ExerciseAction.viewInSkillTree),
+                ),
             ],
           ),
         ),
@@ -3684,6 +3893,10 @@ class _WorkoutSetDraft {
   /// The load was typed into the kg field.
   final bool weightEdited;
 
+  /// Logged, but marked as done with poor form. Only a logged set carries
+  /// it, and un-logging the set drops it.
+  final bool poorForm;
+
   /// Stays with the set through renumbering, so a row keeps its identity
   /// when the set before it is removed — a key built from the number would
   /// hand a dismissed row's state to the set that slides into its slot.
@@ -3697,6 +3910,7 @@ class _WorkoutSetDraft {
     this.completed = false,
     this.isEdited = false,
     this.weightEdited = false,
+    this.poorForm = false,
     Object? identity,
   }) : identity = identity ?? Object();
 
@@ -3710,6 +3924,7 @@ class _WorkoutSetDraft {
     bool? completed,
     bool? isEdited,
     bool? weightEdited,
+    bool? poorForm,
   }) {
     return _WorkoutSetDraft(
       number: number ?? this.number,
@@ -3719,9 +3934,41 @@ class _WorkoutSetDraft {
       completed: completed ?? this.completed,
       isEdited: isEdited ?? this.isEdited,
       weightEdited: weightEdited ?? this.weightEdited,
+      poorForm: poorForm ?? this.poorForm,
       identity: identity,
     );
   }
+}
+
+/// The mark inside the tick of a set done with poor form: one wave, drawn
+/// at the weight of the check it replaces.
+class _PoorFormMarkPainter extends CustomPainter {
+  final Color color;
+
+  const _PoorFormMarkPainter(this.color);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final mid = size.height / 2;
+    final rise = size.height * 0.34;
+    final path = Path()
+      ..moveTo(w * 0.12, mid)
+      ..cubicTo(w * 0.25, mid - rise, w * 0.38, mid - rise, w * 0.5, mid)
+      ..cubicTo(w * 0.62, mid + rise, w * 0.75, mid + rise, w * 0.88, mid);
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2
+        ..strokeCap = StrokeCap.round,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_PoorFormMarkPainter oldDelegate) =>
+      oldDelegate.color != color;
 }
 
 /// A load as the app writes it inside a row: converted to the display unit,
@@ -3740,6 +3987,12 @@ String formatHoldTime(int seconds) {
   return '${minutes.toString().padLeft(2, '0')}:'
       '${remainder.toString().padLeft(2, '0')}';
 }
+
+/// The set logged at [index] in the last session's [sets], or null when that
+/// session logged fewer. Only done sets are saved, so a session cut short
+/// has nothing to show for the sets it never reached.
+ExerciseSet? lastSessionSetAt(List<ExerciseSet>? sets, int index) =>
+    sets == null || index < 0 || index >= sets.length ? null : sets[index];
 
 /// What the last session's matching set read as, for the LAST column. Reps
 /// are a count and holds are mm:ss; anything carrying load leads with it —
@@ -3808,6 +4061,7 @@ TrainingTrack _trackForExercise(Exercise exercise) {
 enum _ExerciseAction {
   howToPerform,
   trends,
+  viewInSkillTree,
   reorderExercises,
   replaceExercise,
   removeExercise,

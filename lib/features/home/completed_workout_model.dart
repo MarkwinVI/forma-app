@@ -87,6 +87,29 @@ class CompletedWorkoutExercise {
 
   int get totalTimedSeconds =>
       sets.where((set) => set.isTimed).fold(0, (sum, set) => sum + set.value);
+
+  /// The sets progression is judged on: every logged set but the ones marked
+  /// as poor form. A target moves on these alone, so 3 × 8 done well still
+  /// counts when a rough fourth set follows it, and a target reached only
+  /// with the help of a rough set does not.
+  List<CompletedWorkoutSet> get progressionSets =>
+      goodFormSets(sets).toList();
+
+  /// Reps (or seconds) across [progressionSets].
+  int get progressionVolume =>
+      progressionSets.fold(0, (sum, set) => sum + set.value);
+
+  /// The best single set a personal best is judged on: the highest value
+  /// among [progressionSets], 0 when every set was poor form.
+  int get bestSetValue => progressionSets.fold(
+        0,
+        (best, set) => set.value > best ? set.value : best,
+      );
+
+  static Iterable<CompletedWorkoutSet> goodFormSets(
+    Iterable<CompletedWorkoutSet> sets,
+  ) =>
+      sets.where((set) => !set.poorForm);
 }
 
 class CompletedWorkoutSet {
@@ -98,10 +121,15 @@ class CompletedWorkoutSet {
   /// else, which is what the log has always stored for them.
   final double weightKg;
 
+  /// Marked as done with poor form: saved with the workout, but not counted
+  /// toward progression.
+  final bool poorForm;
+
   const CompletedWorkoutSet({
     required this.number,
     required this.value,
     required this.isTimed,
     this.weightKg = 0,
+    this.poorForm = false,
   });
 }

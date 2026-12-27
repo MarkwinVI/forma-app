@@ -58,6 +58,10 @@
 	<true/>
 	<key>NSUserTrackingUsageDescription</key>
 	<string>This lets Forma see which ads bring in people who train, so we can reach more of them. It changes nothing about your workouts.</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>audio</string>
+	</array>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
 	<key>UILaunchStoryboardName</key>

@@ -186,6 +186,7 @@ class _FinishedWorkoutViewState extends State<FinishedWorkoutView>
                   reps: set.isTimed ? 0 : set.value,
                   durationSeconds: set.isTimed ? set.value : 0,
                   weightKg: set.weightKg,
+                  poorForm: set.poorForm,
                 ),
               )
               .toList();
@@ -300,14 +301,16 @@ class _FinishedWorkoutViewState extends State<FinishedWorkoutView>
                     ))
                   SessionExerciseResult(
                     exercise: exerciseEntry.exercise,
-                    volume: exerciseEntry.sets
-                        .fold<int>(0, (sum, set) => sum + set.value),
+                    // Only sets done with good form move a target: a
+                    // set marked as poor form is saved, and counts for
+                    // nothing here.
+                    volume: exerciseEntry.progressionVolume,
                     trackId: exerciseEntry.track.dbValue,
                     isAccessory: !exerciseEntry.item.hasProgressionContext,
                     wasManuallyAdded:
                         exerciseEntry.item.isManualSkillTreeExercise,
                     sets: [
-                      for (final set in exerciseEntry.sets)
+                      for (final set in exerciseEntry.progressionSets)
                         SessionSetResult(
                           value: set.value,
                           weightKg: set.weightKg,
@@ -405,14 +408,15 @@ class _FinishedWorkoutViewState extends State<FinishedWorkoutView>
   Future<void> _recordPersonalBests(String userId, String sessionId) async {
     final candidates = [
       for (final exerciseEntry in widget.workout.exercises)
-        if (exerciseEntry.sets.isNotEmpty)
+        // A best is a set done well: poor-form sets are not in the running,
+        // here or in the history it is compared against.
+        if (exerciseEntry.bestSetValue > 0)
           PersonalBestCandidate(
             exerciseId: exerciseEntry.exercise.id,
             trackId: exerciseEntry.item.hasProgressionContext
                 ? exerciseEntry.track.dbValue
                 : null,
-            bestSetValue: exerciseEntry.sets
-                .fold<int>(0, (best, set) => math.max(best, set.value)),
+            bestSetValue: exerciseEntry.bestSetValue,
           ),
     ];
     if (candidates.isEmpty) return;
@@ -1247,10 +1251,8 @@ class _SummaryContent extends StatelessWidget {
   /// history has been compared, or when there was no earlier best.
   String? _deltaLine(CompletedWorkoutExercise exercise) {
     final previous = previousBests[exercise.exercise.id];
-    if (previous == null || previous <= 0 || exercise.sets.isEmpty) {
-      return null;
-    }
-    final best = exercise.sets.fold<int>(0, (b, set) => math.max(b, set.value));
+    final best = exercise.bestSetValue;
+    if (previous == null || previous <= 0 || best <= 0) return null;
     final unit = exercise.isTimed ? 'S' : '';
     final delta = best - previous;
     if (delta > 0) return 'BEST $best$unit · +$delta$unit VS $previous$unit';

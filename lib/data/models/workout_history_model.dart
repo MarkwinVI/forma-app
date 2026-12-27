@@ -63,10 +63,15 @@ class PastWorkoutSet {
   /// External load on the set, in kilograms; 0 for bodyweight work.
   final double weightKg;
 
+  /// Logged as done with poor form: part of the history, and not counted
+  /// toward a target or a step's mastery.
+  final bool poorForm;
+
   const PastWorkoutSet({
     required this.number,
     required this.value,
     required this.isTimed,
     this.weightKg = 0,
+    this.poorForm = false,
   });
 }

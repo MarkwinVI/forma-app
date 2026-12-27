@@ -7,12 +7,20 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/data/latest_all.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
 
+import 'rest_chime_service.dart';
+
 /// Schedules the "rest is over" notification during a live workout.
 ///
 /// The notification is deliberately silent while the app is in the
 /// foreground — the workout screen already plays its own alert sound when a
 /// rest timer runs out. It only surfaces (as a time-sensitive banner with
 /// sound) when the phone is locked or the user is in another app.
+///
+/// On iOS the chime itself is played as audio by [RestChimeService], which
+/// the ring/silent switch does not mute. The notification is then only the
+/// banner: it is scheduled a few seconds late with its sound as a fallback,
+/// and [restElapsed] swaps it for a silent one the moment rest ends. If the
+/// app was not running at that moment the late notification still sounds.
 ///
 /// On Android the notification rides on an alarm, and only an exact alarm
 /// lands on the second. Exact alarms are granted on install up to Android
@@ -52,6 +60,18 @@ class WorkoutNotificationService {
   /// permission was denied the workout screen keeps playing its own alert
   /// sound instead, so rest never ends silently.
   bool get soundHandledByNotification => _permissionGranted;
+
+  /// How long after the end of rest the fallback notification is held back
+  /// while the audio chime owns the sound: long enough for [restElapsed],
+  /// which runs on the workout screen's one-second tick, to replace it.
+  static const _chimeFallbackDelay = Duration(seconds: 3);
+
+  /// Whether the rest now running has its chime queued as audio.
+  bool _chimeQueued = false;
+
+  /// Whether something other than the workout screen will sound the end of
+  /// the rest now running: the queued audio chime, or the notification.
+  bool get restSoundHandled => _chimeQueued || _permissionGranted;
 
   bool get _isSupported => !kIsWeb && (Platform.isIOS || Platform.isAndroid);
 
@@ -146,6 +166,16 @@ class WorkoutNotificationService {
 
   // ── The rest-over notification ──
 
+  /// The banner alone, for when the audio chime has already sounded.
+  NotificationDetails get _silentDetails => const NotificationDetails(
+        iOS: DarwinNotificationDetails(
+          interruptionLevel: InterruptionLevel.timeSensitive,
+          presentAlert: false,
+          presentBanner: false,
+          presentSound: false,
+        ),
+      );
+
   NotificationDetails get _details => const NotificationDetails(
         iOS: DarwinNotificationDetails(
           interruptionLevel: InterruptionLevel.timeSensitive,
@@ -179,6 +209,8 @@ class WorkoutNotificationService {
     await _ensureInitialized();
     if (!endsAt.isAfter(DateTime.now())) return;
 
+    _chimeQueued = await RestChimeService.instance.schedule(endsAt);
+
     // The user may have flipped the switch in Settings since last time.
     await _refreshExactAllowed();
     const title = 'Forma';
@@ -189,7 +221,10 @@ class WorkoutNotificationService {
         id: _restOverId,
         title: title,
         body: body,
-        scheduledDate: tz.TZDateTime.from(endsAt, tz.local),
+        scheduledDate: tz.TZDateTime.from(
+          _chimeQueued ? endsAt.add(_chimeFallbackDelay) : endsAt,
+          tz.local,
+        ),
         notificationDetails: _details,
         androidScheduleMode: _exactAllowed
             ? AndroidScheduleMode.exactAllowWhileIdle
@@ -213,6 +248,28 @@ class WorkoutNotificationService {
   Future<void> restElapsed() async {
     if (!_isSupported || !_initialized) return;
     try {
+      if (_chimeQueued) {
+        // The chime has just played as audio. The fallback notification is
+        // still seconds out: take it down, and outside the app put up the
+        // banner without a second sound.
+        _chimeQueued = false;
+        final title = _pendingTitle;
+        final body = _pendingBody;
+        _pendingTitle = null;
+        _pendingBody = null;
+        await _plugin.cancel(id: _restOverId);
+        final inApp = WidgetsBinding.instance.lifecycleState ==
+            AppLifecycleState.resumed;
+        if (!inApp && title != null) {
+          await _plugin.show(
+            id: _restOverId,
+            title: title,
+            body: body,
+            notificationDetails: _silentDetails,
+          );
+        }
+        return;
+      }
       if (!_pendingExact && _pendingTitle != null) {
         await _plugin.cancel(id: _restOverId);
         await _plugin.show(
@@ -239,7 +296,9 @@ class WorkoutNotificationService {
     if (!_isSupported || !_initialized) return;
     _pendingTitle = null;
     _pendingBody = null;
+    _chimeQueued = false;
     try {
+      await RestChimeService.instance.cancel();
       await _plugin.cancel(id: _restOverId);
     } catch (error, stackTrace) {
       debugPrint('Failed to cancel rest notification: $error\n$stackTrace');
