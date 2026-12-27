@@ -279,9 +279,9 @@ class SkillTreeLayout {
 /// the trunk, rising from the bottom, then the branches, each as tall as
 /// its steps and named at its tip. Where chart levels are known, every step
 /// sits in its level; the levels, Beginner to Elite, are named down the
-/// left edge with a dotted line between one and the next. Steps carry no names here — the list
-/// underneath names them. The branch being travelled is drawn
-/// solid, the others as outlines. Tapping a step reports it through
+/// left edge with a dotted line between one and the next. Steps carry no
+/// names here — the list underneath names them. Every branch is drawn
+/// alike, and like the trunk; a step's own state is what marks it. Tapping a step reports it through
 /// [onNodeTap], the same as tapping its row in the list underneath.
 class SkillTreeFigure extends StatelessWidget {
   final WheelFamily family;
@@ -404,14 +404,13 @@ class _TreePainter extends CustomPainter {
     final trunkLength = family.trunk.length;
     final r = layout.nodeRadius;
 
-    void link(Offset a, Offset b, {required bool lit, required bool route}) {
+    void link(Offset a, Offset b, {required bool lit}) {
       canvas.drawLine(
         a,
         b,
         Paint()
-          ..color =
-              lit ? AppColors.green : (route ? _ahead : AppColors.surface3)
-          ..strokeWidth = lit || route ? 2 : 1.5
+          ..color = lit ? AppColors.green : AppColors.surface3
+          ..strokeWidth = lit ? 2 : 1.5
           ..strokeCap = StrokeCap.round,
       );
     }
@@ -423,15 +422,14 @@ class _TreePainter extends CustomPainter {
     for (var j = 0; j < family.branches.length; j++) {
       final branch = family.branches[j];
       final tip = points[layout.branchStarts[j] + branch.steps.length - 1];
-      final isChosen = j == layout.chosenBranch;
       final column = size.width / family.branches.length;
       final name = _text(
         branch.label,
-        TextStyle(
+        const TextStyle(
           fontSize: 13,
-          fontWeight: isChosen ? FontWeight.w800 : FontWeight.w700,
+          fontWeight: FontWeight.w700,
           letterSpacing: -0.1,
-          color: isChosen ? AppColors.textPrimary : AppColors.textSecondary,
+          color: AppColors.textSecondary,
         ),
         maxWidth: math.max(column - 6, 60),
       );
@@ -444,13 +442,13 @@ class _TreePainter extends CustomPainter {
     }
     // ── The levels: each one's name written up along the left edge,
     // beside the stretch of the tree it covers, and a faint dotted line
-    // across the page where one level gives way to the next. The lowest
-    // level has no line under it. The level in training is bright. A level
-    // too short for its name goes unnamed.
+    // across the page where one level gives way to the next. A level too
+    // short for its name goes unnamed, and no line is drawn until a name
+    // has been: the first name on the page has nothing under it.
     final dot = Paint()..color = AppColors.textPrimary.withValues(alpha: 0.16);
-    for (var i = 0; i < layout.bands.length; i++) {
-      final band = layout.bands[i];
-      if (i > 0) {
+    var named = false;
+    for (final band in layout.bands) {
+      if (named) {
         for (var x = _levelEdge; x <= size.width - _levelEdge; x += 7) {
           final at = Offset(x, band.bottom);
           // The line breaks around a branch's name instead of running
@@ -470,10 +468,11 @@ class _TreePainter extends CustomPainter {
         monoStyle(
           size: 9,
           letterSpacing: 1.2,
-          color: band.current ? AppColors.textPrimary : AppColors.textMuted,
+          color: AppColors.textMuted,
         ),
       );
       if (name.width > bottom - top - 12) continue;
+      named = true;
       canvas
         ..save()
         ..translate(_levelEdge, (top + bottom) / 2 + name.width / 2)
@@ -488,13 +487,11 @@ class _TreePainter extends CustomPainter {
         points[i - 1],
         points[i],
         lit: _travelled(flat[i - 1].state) && _travelled(flat[i].state),
-        route: true,
       );
     }
     for (var j = 0; j < family.branches.length; j++) {
       final start = layout.branchStarts[j];
       final count = family.branches[j].steps.length;
-      final chosen = j == layout.chosenBranch;
       for (var k = 0; k < count; k++) {
         final fromFork = k == 0;
         // A branch's first link leaves the trunk's last step; with no trunk
@@ -506,23 +503,13 @@ class _TreePainter extends CustomPainter {
           fromFork ? layout.fork : points[start + k - 1],
           points[start + k],
           lit: behindTravelled && _travelled(flat[start + k].state),
-          route: chosen,
         );
       }
     }
 
     // ── Nodes.
-    final onRoute = List<bool>.filled(flat.length, false);
-    for (var i = 0; i < trunkLength; i++) {
-      onRoute[i] = true;
-    }
-    final chosen = layout.chosenBranch;
-    if (chosen != null) {
-      final start = layout.branchStarts[chosen];
-      for (var k = 0; k < family.branches[chosen].steps.length; k++) {
-        onRoute[start + k] = true;
-      }
-    }
+    // Every branch is drawn alike, and like the trunk: the
+    // states of its steps are what set the one in training apart.
     int? activeIndex;
     for (var i = 0; i < flat.length; i++) {
       final p = points[i];
@@ -537,21 +524,7 @@ class _TreePainter extends CustomPainter {
         case WheelNodeState.available:
           canvas.drawCircle(p, r, Paint()..color = AppColors.textPrimary);
         case WheelNodeState.locked:
-          if (onRoute[i]) {
-            canvas.drawCircle(p, r, Paint()..color = _ahead);
-          } else {
-            // Another branch: an outline, so it reads as there but not
-            // yours.
-            canvas.drawCircle(p, r, Paint()..color = AppColors.bg);
-            canvas.drawCircle(
-              p,
-              r - 0.75,
-              Paint()
-                ..color = _ahead
-                ..style = PaintingStyle.stroke
-                ..strokeWidth = 1.5,
-            );
-          }
+          canvas.drawCircle(p, r, Paint()..color = _ahead);
       }
     }
     if (focus >= 0 && focus < flat.length && focus != activeIndex) {
