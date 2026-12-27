@@ -63,6 +63,7 @@ void main(List<String> args) {
       'Exercise',
       'Exercise id',
       'Difficulty',
+      'Chart level',
       'Previous node',
       'Previous node id',
       'Prerequisite ids',
@@ -91,8 +92,9 @@ void main(List<String> args) {
         if (exercise == null) continue;
         placed.add(exercise.id);
 
-        final previous =
-            index == 0 ? null : ExerciseCatalog.findById(entry.value[index - 1]);
+        final previous = index == 0
+            ? null
+            : ExerciseCatalog.findById(entry.value[index - 1]);
 
         rows.add([
           category.title,
@@ -103,6 +105,7 @@ void main(List<String> args) {
           exercise.name,
           exercise.id,
           exercise.difficulty,
+          exercise.chartLevel ?? '',
           previous?.name ?? '',
           previous?.id ?? '',
           exercise.prerequisiteIds.join('; '),
@@ -130,6 +133,7 @@ void main(List<String> args) {
       exercise.name,
       exercise.id,
       exercise.difficulty,
+      exercise.chartLevel ?? '',
       '',
       '',
       exercise.prerequisiteIds.join('; '),

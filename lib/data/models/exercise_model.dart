@@ -173,6 +173,14 @@ class Exercise {
   final String name;
   final String description;
   final int difficulty; // 1–5
+
+  /// Where a tree step stands on the 16-level scale of the Overcoming
+  /// Gravity progression charts, from the tree sheet's `Chart level`
+  /// column: the chart's own level where the step is on a chart, a judged
+  /// one where it is not. It is what the tree view's Beginner to Elite
+  /// levels are cut from. [difficulty] is a separate, coarser rating that
+  /// sets targets and set counts. Null for a library movement.
+  final int? chartLevel;
   final int treeOrder; // exercises with the same value appear on the same row
   final List<String> prerequisiteIds;
   final ExerciseProgramSection programSection;
@@ -241,6 +249,7 @@ class Exercise {
     required this.name,
     required this.description,
     required this.difficulty,
+    this.chartLevel,
     required this.treeOrder,
     this.prerequisiteIds = const [],
     this.programSection = ExerciseProgramSection.mainExercises,
@@ -269,6 +278,7 @@ class Exercise {
       name: name,
       description: description,
       difficulty: difficulty,
+      chartLevel: chartLevel,
       treeOrder: treeOrder,
       prerequisiteIds: prerequisiteIds,
       programSection: programSection ?? this.programSection,

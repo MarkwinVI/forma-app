@@ -211,6 +211,7 @@ String _steps(
       ..writeln('      name: ${dartString(node['Node name']!.trim())},')
       ..writeln('      description: ${dartString(description(movement))},')
       ..writeln("      difficulty: ${node['Difficulty']!.trim()},")
+      ..writeln("      chartLevel: ${node['Chart level']!.trim()},")
       ..writeln('      treeOrder: ${_depth(id, previous)},');
     if (prerequisite.isNotEmpty) {
       buffer.writeln("      prerequisiteIds: ['$prerequisite'],");
