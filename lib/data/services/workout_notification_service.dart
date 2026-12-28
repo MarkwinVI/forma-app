@@ -93,7 +93,10 @@ class WorkoutNotificationService {
           requestBadgePermission: false,
           requestSoundPermission: false,
         ),
-        android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+        // A white-on-transparent mark: Android draws the small icon from
+        // alpha alone, so the launcher icon showed as a blank disc. Named
+        // only here, so res/raw/keep.xml holds it in release builds.
+        android: AndroidInitializationSettings('ic_stat_forma'),
       ),
     );
   }

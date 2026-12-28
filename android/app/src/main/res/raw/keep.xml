@@ -4,6 +4,7 @@
   finds no reference to them and would drop them. Without rest_over the
   notifications plugin refuses every rest-over notification (invalid_sound):
   no chime and no banner in a release build, while a debug build works.
+  Without ic_stat_forma it refuses to start at all (invalid_icon).
 -->
 <resources xmlns:tools="http://schemas.android.com/tools"
-    tools:keep="@raw/rest_over" />
+    tools:keep="@raw/rest_over,@drawable/ic_stat_forma" />

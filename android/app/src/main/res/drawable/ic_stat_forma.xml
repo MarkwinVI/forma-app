@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The Forma mark for the status bar, the notification shade and the lock
+  screen. Android draws a notification's small icon from its alpha alone,
+  so the launcher icon (a full square) came out as a blank disc. The shapes
+  are the ones in web/assets/splash-mark.svg, centred in a square.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="1480"
+    android:viewportHeight="1480">
+    <group
+        android:translateX="60"
+        android:translateY="500">
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M2,240a232,232 0 1,0 464,0a232,232 0 1,0 -464,0z" />
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M374,175h582v130h-582z" />
+        <path
+            android:strokeColor="#FFFFFFFF"
+            android:strokeWidth="75"
+            android:pathData="M919,240a199,199 0 1,0 398,0a199,199 0 1,0 -398,0z" />
+    </group>
+</vector>
