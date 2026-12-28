@@ -6,38 +6,22 @@ void main() {
   group('WorkoutCalendarMetrics', () {
     // Thursday Jun 18 2026 throughout. Weeks start Monday: Jun 15 (this
     // week), Jun 8, Jun 1, May 25.
-    test('two sessions in each of two weeks in a row start a streak', () {
+    test('one session a week, weeks in a row, is a streak', () {
       final metrics = WorkoutCalendarMetrics(
         now: DateTime(2026, 6, 18),
         workouts: [
-          _workout('a', DateTime(2026, 6, 9)),
-          _workout('b', DateTime(2026, 6, 11)),
+          _workout('a', DateTime(2026, 6, 1)),
+          _workout('b', DateTime(2026, 6, 8)),
           _workout('c', DateTime(2026, 6, 15)),
-          _workout('d', DateTime(2026, 6, 17)),
         ],
       );
 
-      expect(metrics.currentStreakWeeks, 2);
-      expect(metrics.bestStreakWeeks, 2);
-      expect(metrics.sessionsThisWeek, 2);
+      expect(metrics.currentStreakWeeks, 3);
+      expect(metrics.bestStreakWeeks, 3);
+      expect(metrics.sessionsThisWeek, 1);
     });
 
-    test('one session does not carry a week', () {
-      final metrics = WorkoutCalendarMetrics(
-        now: DateTime(2026, 6, 18),
-        workouts: [
-          _workout('a', DateTime(2026, 6, 9)),
-          _workout('b', DateTime(2026, 6, 11)),
-          _workout('c', DateTime(2026, 6, 2)),
-        ],
-      );
-
-      // Last week counts, the week before had a single session.
-      expect(metrics.currentStreakWeeks, 0);
-      expect(metrics.bestStreakWeeks, 0);
-    });
-
-    test('one counting week alone is not a streak yet', () {
+    test('one trained week is a streak of one', () {
       final metrics = WorkoutCalendarMetrics(
         now: DateTime(2026, 6, 18),
         workouts: [
@@ -46,38 +30,46 @@ void main() {
         ],
       );
 
-      expect(metrics.currentStreakWeeks, 0);
+      expect(metrics.currentStreakWeeks, 1);
+      expect(metrics.bestStreakWeeks, 1);
     });
 
-    test('a current week still short of two sessions does not break it', () {
+    test('a current week with no session yet does not break it', () {
       final metrics = WorkoutCalendarMetrics(
         now: DateTime(2026, 6, 18),
         workouts: [
           _workout('a', DateTime(2026, 6, 2)),
-          _workout('b', DateTime(2026, 6, 4)),
-          _workout('c', DateTime(2026, 6, 9)),
-          _workout('d', DateTime(2026, 6, 11)),
-          _workout('e', DateTime(2026, 6, 15)),
+          _workout('b', DateTime(2026, 6, 11)),
         ],
       );
 
       expect(metrics.currentStreakWeeks, 2);
     });
 
-    test('a week short of two sessions ends the streak; best remembers', () {
+    test('a finished week with no session ends the streak', () {
       final metrics = WorkoutCalendarMetrics(
         now: DateTime(2026, 6, 18),
         workouts: [
-          // Three counting weeks: May 11, May 18, May 25.
-          for (final day in [12, 14, 19, 21, 26, 28])
+          _workout('a', DateTime(2026, 5, 26)),
+          _workout('b', DateTime(2026, 6, 2)),
+        ],
+      );
+
+      // Jun 8 went by untrained, and this week has nothing yet.
+      expect(metrics.currentStreakWeeks, 0);
+      expect(metrics.bestStreakWeeks, 2);
+    });
+
+    test('a week off ends the streak; best remembers', () {
+      final metrics = WorkoutCalendarMetrics(
+        now: DateTime(2026, 6, 18),
+        workouts: [
+          // Three weeks: May 11, May 18, May 25.
+          for (final day in [12, 19, 26])
             _workout('may-$day', DateTime(2026, 5, day)),
-          // Jun 1: one session only.
-          _workout('gap', DateTime(2026, 6, 3)),
-          // Jun 8 and Jun 15 count again.
+          // Jun 1: nothing. Jun 8 and Jun 15 trained again.
           _workout('a', DateTime(2026, 6, 9)),
-          _workout('b', DateTime(2026, 6, 11)),
-          _workout('c', DateTime(2026, 6, 15)),
-          _workout('d', DateTime(2026, 6, 17)),
+          _workout('b', DateTime(2026, 6, 17)),
         ],
       );
 

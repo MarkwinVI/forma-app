@@ -250,8 +250,7 @@ class DevToolsService {
   /// of the last five complete weeks, on a day that week actually trains.
   ///
   /// One a week rather than a cluster so the month reads like a month of
-  /// training rather than a fortnight. It does not start a streak: a week
-  /// counts toward that only with two sessions.
+  /// training rather than a fortnight, and so it gives a five-week streak.
   /// The current week is left alone so the newest session is always in the
   /// past.
   @visibleForTesting

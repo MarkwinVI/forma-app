@@ -384,7 +384,7 @@ class _ActivitySection extends StatelessWidget {
                     ),
                     if (best > 0)
                       Text(
-                        'Best $best weeks',
+                        best == 1 ? 'Best 1 week' : 'Best $best weeks',
                         style: const TextStyle(
                           fontSize: 13,
                           height: 18 / 13,

@@ -30,13 +30,13 @@ void main() {
         hasLength(5),
       );
 
-      // One session a week is short of the two a week the streak asks for,
-      // so the seed fills the calendar without starting a streak.
+      // One session a week carries the streak, and the current week, not
+      // over yet, does not break it.
       final metrics = WorkoutCalendarMetrics(
         workouts: [for (final day in days) _workoutOn(day)],
         now: today,
       );
-      expect(metrics.currentStreakWeeks, 0);
+      expect(metrics.currentStreakWeeks, 5);
     });
 
     test('a program with no training day seeds nothing', () {

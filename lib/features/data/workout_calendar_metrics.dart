@@ -43,25 +43,15 @@ class WorkoutCalendarMetrics {
 
   int get sessionsThisWeek => _sessionsPerWeek[weekStartOf(_now)] ?? 0;
 
-  /// Sessions a week needs before it counts toward the streak.
-  static const sessionsPerStreakWeek = 2;
-
-  /// The shortest run that reads as a streak. One good week is a start, not
-  /// a streak, so the number goes from 0 straight to 2.
-  static const minStreakWeeks = 2;
-
-  /// Consecutive weeks with at least [sessionsPerStreakWeek] sessions each,
-  /// once [minStreakWeeks] of them follow one another; 0 before that.
+  /// Consecutive weeks with at least one session each.
   ///
-  /// A week that has already reached its sessions extends the streak straight
-  /// away; a week that has not reached them yet cannot break it until it is
-  /// over.
+  /// A week trained in extends the streak straight away; a week with no
+  /// session yet cannot break it until it is over.
   int get currentStreakWeeks {
     final week = weekStartOf(_now);
-    final run = _counts(week)
+    return _counts(week)
         ? _runEndingAt(week)
         : _runEndingAt(TrainingScheduleService.addDays(week, -7));
-    return run >= minStreakWeeks ? run : 0;
   }
 
   /// Longest streak so far, by the same rule as [currentStreakWeeks].
@@ -77,11 +67,10 @@ class WorkoutCalendarMetrics {
       if (run > best) best = run;
       cursor = TrainingScheduleService.addDays(cursor, 7);
     }
-    return best >= minStreakWeeks ? best : 0;
+    return best;
   }
 
-  bool _counts(DateTime weekStart) =>
-      (_sessionsPerWeek[weekStart] ?? 0) >= sessionsPerStreakWeek;
+  bool _counts(DateTime weekStart) => (_sessionsPerWeek[weekStart] ?? 0) > 0;
 
   /// How many counting weeks run back from [weekStart], inclusive.
   int _runEndingAt(DateTime weekStart) {
