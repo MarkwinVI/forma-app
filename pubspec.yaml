@@ -22,11 +22,11 @@ dependencies:
   shared_preferences: ^2.3.2
   flutter_local_notifications: ^23.0.4
   timezone: ^0.11.0
-  # The exercise demo relies on this package rendering its web view through
-  # an OverlayPortal (6.x): the demo supplies a local Overlay to catch it, so
-  # the video stays inside its box instead of floating over the page. After
-  # any upgrade, re-check that a playing video scrolls under the pinned tabs
-  # and back bar in the exercise detail view.
+  # The exercise demo uses this package's controller and player page but not
+  # its YoutubePlayer widget: the demo hosts the controller's web view itself
+  # and moves it to a fullscreen page and back. It leans on initWithParams,
+  # setFullScreenListener and the page's `player` global and window.onresize.
+  # After any upgrade, re-check fullscreen in and out on a phone.
   youtube_player_iframe: ^6.0.2
   webview_flutter: ^4.14.1
   url_launcher: ^6.3.2

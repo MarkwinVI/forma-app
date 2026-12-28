@@ -1028,18 +1028,16 @@ class _DetailNavBar extends StatelessWidget {
 /// until somebody wants to watch. When the clip ends, the image comes back,
 /// which also means YouTube's end screen of suggested videos never shows.
 ///
-/// The player is mounted inside an [Overlay] of its own. That is not
-/// decoration: the package renders the web view through an [OverlayPortal],
-/// which puts it in the *nearest* enclosing overlay. Left to find the route's
-/// overlay it would sit above the whole page, clipped by nothing, and ride up
-/// over the tabs and the back bar as the page scrolled. Given an overlay here,
-/// it renders inside this box, where the list clips it and the pinned tabs
-/// stay above it.
+/// There is one player and one web view, and this widget hosts the web view
+/// itself. The package's own `YoutubePlayer` widget is left out on purpose:
+/// it draws the web view in an overlay above the page, reloads the video
+/// whenever it is mounted, and keeps a fullscreen state shared between every
+/// player. Hosting the web view here, it sits in this box like any other
+/// widget, where the list clips it and the pinned tabs stay above it.
 ///
-/// Fullscreen is the one thing the native controls cannot do from inside that
-/// containment, so the package's interception of YouTube's fullscreen button
-/// is pointed at [_FullscreenDemoPage]: a page of its own whose player picks
-/// up where this one paused, handing the position back on the way out.
+/// Fullscreen re-parents that same web view to [_FullscreenDemoPage] and
+/// back without it ever leaving the screen, so the clip neither reloads nor
+/// pauses: it carries on from the frame it was on, in both directions.
 ///
 /// Where there is no web view — which is every widget test — the still
 /// stands in.
@@ -1052,28 +1050,14 @@ class _DemoMedia extends StatefulWidget {
   State<_DemoMedia> createState() => _DemoMediaState();
 }
 
-/// Player parameters shared by the inline demo and its fullscreen page, so
-/// the two are the same player in different boxes. YouTube's controls stay
-/// on; what the sheet's clips must not become is a doorway to the rest of
-/// YouTube, which [_hideSuggestionShelfJs] and the ended-to-poster behaviour
-/// take care of.
+/// The player's parameters. YouTube's controls stay on; what the sheet's
+/// clips must not become is a doorway to the rest of YouTube, which
+/// [_hideSuggestionShelfJs] and the ended-to-poster behaviour take care of.
 const _demoPlayerParams = YoutubePlayerParams(
   showControls: true,
   showFullscreenButton: true,
   strictRelatedVideos: true,
 );
-
-YoutubePlayerController _createDemoController({
-  required String videoId,
-  double? startSeconds,
-}) {
-  return YoutubePlayerController.fromVideoId(
-    videoId: videoId,
-    autoPlay: true,
-    startSeconds: startSeconds,
-    params: _demoPlayerParams,
-  );
-}
 
 /// Hides the "More videos" shelf YouTube pushes into a paused frame. No
 /// player parameter turns it off, but the page the package hosts the iframe
@@ -1127,12 +1111,83 @@ const _hideSuggestionShelfJs = """
 })();
 """;
 
+/// Turns the player page sideways from the inside, for fullscreen. The web
+/// view itself stays an ordinary portrait platform view — rotating that is
+/// exactly what iOS would not do reliably — while the page's own body is
+/// quarter-turned by CSS, which browsers hit-test through, so YouTube's
+/// controls keep working. The player is resized to the swapped dimensions,
+/// and the page's resize handler is swapped for one that keeps it so; the
+/// original is kept for [_uprightPlayerPageJs] to put back.
+const _rotatePlayerPageJs = """
+(function () {
+  var body = document.body;
+  if (!window.__formaUprightResize) window.__formaUprightResize = window.onresize;
+  body.style.position = 'absolute';
+  body.style.transformOrigin = 'left top';
+  body.style.transform = 'rotate(90deg) translateY(-100%)';
+  function fit() {
+    var w = window.innerWidth, h = window.innerHeight;
+    body.style.width = h + 'px';
+    body.style.height = w + 'px';
+    if (window.player && player.setSize) player.setSize(h, w);
+  }
+  window.onresize = fit;
+  fit();
+})();
+""";
+
+/// Undoes [_rotatePlayerPageJs]: the page stands upright again and its own
+/// resize handler is back, which sizes the player as the web view shrinks to
+/// its box.
+const _uprightPlayerPageJs = """
+(function () {
+  var body = document.body;
+  body.style.position = '';
+  body.style.transformOrigin = '';
+  body.style.transform = '';
+  body.style.width = '';
+  body.style.height = '';
+  if (window.__formaUprightResize) window.onresize = window.__formaUprightResize;
+  if (window.player && player.setSize) {
+    player.setSize(window.innerWidth, window.innerHeight);
+  }
+})();
+""";
+
+/// How recently the clip must have been playing for a move to or from
+/// fullscreen to press play again afterwards. YouTube pauses the clip on its
+/// way to reporting the fullscreen button, so "playing a moment ago" is what
+/// a clip that was being watched looks like by the time the request arrives.
+const _recentlyPlaying = Duration(milliseconds: 1500);
+
+/// How long the fullscreen page stays black after it opens: the time the web
+/// view takes to arrive at its new size and turn, which would otherwise show
+/// as a frame or two of an upright player stretched down the screen.
+const _fullscreenSettle = Duration(milliseconds: 150);
+
 class _DemoMediaState extends State<_DemoMedia> {
   YoutubePlayerController? _controller;
   String? _videoId;
   StreamSubscription<YoutubePlayerValue>? _stateSubscription;
   bool _shelfHidden = false;
-  bool _fullScreenOpen = false;
+
+  /// Whether the clip has got as far as buffering: until then the thumbnail
+  /// stays over the web view, which is a blank page while YouTube loads.
+  bool _started = false;
+  DateTime? _lastPlayingAt;
+
+  /// Until when a pause is taken for the move's doing and undone. YouTube
+  /// can pause the clip on its way to reporting the fullscreen button, and a
+  /// web view changing size can pause it too.
+  DateTime? _undoPausesUntil;
+
+  /// The fullscreen page while it is open. While it is, the web view lives
+  /// there and this box is black.
+  Route<void>? _fullScreenRoute;
+  NavigatorState? _fullScreenNavigator;
+  final _webViewKey = GlobalKey();
+
+  bool get _fullScreenOpen => _fullScreenRoute != null;
 
   @override
   void initState() {
@@ -1151,10 +1206,18 @@ class _DemoMediaState extends State<_DemoMedia> {
     final videoId = _videoId;
     if (videoId == null || _controller != null) return;
 
-    final controller = _createDemoController(videoId: videoId)
-      ..setFullScreenListener(_onFullScreenRequested);
+    final controller = YoutubePlayerController.fromVideoId(
+      videoId: videoId,
+      autoPlay: true,
+      params: _demoPlayerParams,
+    )..setFullScreenListener(_onFullScreenChanged);
+    controller.webViewController.setBackgroundColor(Colors.black);
+    // What the package's widget would do on mounting: load the player page.
+    unawaited(controller.initWithParams(params: _demoPlayerParams));
+
     _stateSubscription = controller.stream.listen((value) {
-      if (value.playerState == PlayerState.ended) {
+      final state = value.playerState;
+      if (state == PlayerState.ended) {
         _closePlayer();
         return;
       }
@@ -1163,72 +1226,135 @@ class _DemoMediaState extends State<_DemoMedia> {
         _shelfHidden = true;
         controller.webViewController.runJavaScript(_hideSuggestionShelfJs);
       }
+      if (state == PlayerState.playing || state == PlayerState.buffering) {
+        _lastPlayingAt = DateTime.now();
+        if (!_started && mounted) setState(() => _started = true);
+      }
+      final undoUntil = _undoPausesUntil;
+      if (state == PlayerState.paused &&
+          undoUntil != null &&
+          DateTime.now().isBefore(undoUntil)) {
+        controller.playVideo();
+      }
     });
     setState(() => _controller = controller);
   }
 
   /// Tears the player down and lets the poster stand again.
   void _closePlayer() {
-    if (_controller == null) return;
+    final controller = _controller;
+    if (controller == null) return;
+    _removeFullScreenRoute();
     _stateSubscription?.cancel();
     _stateSubscription = null;
     _shelfHidden = false;
-    _controller?.close();
-    setState(() => _controller = null);
+    _started = false;
+    _lastPlayingAt = null;
+    _undoPausesUntil = null;
+    controller.close();
+    if (mounted) setState(() => _controller = null);
   }
 
-  /// YouTube's fullscreen button, redirected. The package flips its own
-  /// fullscreen state — which cannot render from inside the containment
-  /// overlay — so the state is treated as a request: this player pauses, the
-  /// fullscreen page runs its own player from the same position, and on the
-  /// way back the state is reset and playback resumes where that one got to.
-  Future<void> _onFullScreenRequested(bool isFullScreen) async {
-    if (!isFullScreen || _fullScreenOpen || !mounted) return;
+  bool get _wasJustPlaying {
+    final at = _lastPlayingAt;
+    return at != null && DateTime.now().difference(at) < _recentlyPlaying;
+  }
+
+  /// YouTube's fullscreen button. The package turns each press into a flip
+  /// of the controller's fullscreen state and reports it here; nothing else
+  /// acts on that state, so it is simply the request: on opens the
+  /// fullscreen page, off closes it.
+  void _onFullScreenChanged(bool isFullScreen) {
+    if (isFullScreen) {
+      _openFullScreen();
+    } else {
+      _closeFullScreen();
+    }
+  }
+
+  /// Moves the web view to a page that fills the screen and turns the player
+  /// sideways inside it.
+  ///
+  /// The move is a re-parenting, not a hand-over: the web view widget carries
+  /// a [GlobalKey], this box stops building it and the page starts building
+  /// it in the same frame, and Flutter carries the live platform view across.
+  /// That matters on iOS, where a web view that leaves the screen even for a
+  /// frame has its video paused and its media pipeline suspended.
+  void _openFullScreen() {
     final controller = _controller;
-    final videoId = _videoId;
-    if (controller == null || videoId == null) return;
+    if (controller == null || !mounted || _fullScreenOpen) return;
+    _expectPauseFromMove();
+    // Fullscreen video must cover the tab bar too, so it goes on the root
+    // navigator even when this page lives inside a tab's stack.
+    final navigator = Navigator.of(context, rootNavigator: true);
+    final route = PageRouteBuilder<void>(
+      // No slide or fade: a web view does not animate with a page, and the
+      // clip is the same clip, so the switch is a cut.
+      transitionDuration: Duration.zero,
+      reverseTransitionDuration: Duration.zero,
+      pageBuilder: (_, __, ___) => _FullscreenDemoPage(
+        onClose: _closeFullScreen,
+        child: _webView(controller),
+      ),
+    );
 
-    _fullScreenOpen = true;
-    try {
-      final position = await controller.currentTime;
-      await controller.pauseVideo();
-      if (!mounted) return;
+    setState(() {
+      _fullScreenRoute = route;
+      _fullScreenNavigator = navigator;
+    });
+    unawaited(navigator.push(route));
+    unawaited(
+      controller.webViewController.runJavaScript(_rotatePlayerPageJs),
+    );
+  }
 
-      // Fullscreen video must cover the tab bar too, so it goes on the
-      // root navigator even when this page lives inside a tab's stack.
-      final resumeAt =
-          await Navigator.of(context, rootNavigator: true).push<double>(
-        MaterialPageRoute(
-          fullscreenDialog: true,
-          builder: (_) => _FullscreenDemoPage(
-            videoId: videoId,
-            startSeconds: position,
-          ),
-        ),
+  /// Brings the web view back to this box, upright. Reached from YouTube's
+  /// fullscreen button and from the system back gesture on the page.
+  void _closeFullScreen() {
+    final controller = _controller;
+    if (controller == null || !_fullScreenOpen) return;
+    _expectPauseFromMove();
+    // Whichever way the close was asked for, the package's state ends off,
+    // so the next press of the button is an "on" again.
+    if (controller.value.fullScreenOption.enabled) {
+      controller.update(
+        fullScreenOption: const FullScreenOption(enabled: false),
+      );
+    }
+    unawaited(
+      controller.webViewController.runJavaScript(_uprightPlayerPageJs),
+    );
+    _removeFullScreenRoute();
+    if (mounted) setState(() {});
+  }
+
+  /// For a moment after a move, a pause is the move's doing and is undone —
+  /// when the clip was being watched as the move began.
+  void _expectPauseFromMove() {
+    _undoPausesUntil =
+        _wasJustPlaying ? DateTime.now().add(_recentlyPlaying) : null;
+  }
+
+  /// The one web view, wherever it is being shown. The key is what lets it
+  /// change parents without being torn down.
+  Widget _webView(YoutubePlayerController controller) => WebViewWidget(
+        key: _webViewKey,
+        controller: controller.webViewController,
       );
 
-      _controller?.exitFullScreen();
-      if (!mounted || _controller == null) return;
-
-      if (resumeAt == _endedSentinel) {
-        _closePlayer();
-        return;
-      }
-      // A fresh load rather than seek-and-play: while the fullscreen page's
-      // web view was on top, iOS suspended this one's media pipeline, and a
-      // suspended player told to play sticks in buffering over a black
-      // frame. Loading again from the handed-back position starts clean.
-      await _controller?.loadVideoById(
-        videoId: videoId,
-        startSeconds: resumeAt ?? position,
-      );
-    } finally {
-      _fullScreenOpen = false;
+  void _removeFullScreenRoute() {
+    final route = _fullScreenRoute;
+    final navigator = _fullScreenNavigator;
+    _fullScreenRoute = null;
+    _fullScreenNavigator = null;
+    if (route != null && navigator != null && route.isActive) {
+      navigator.removeRoute(route);
     }
   }
 
   @override
   void dispose() {
+    _removeFullScreenRoute();
     _stateSubscription?.cancel();
     _controller?.close();
     super.dispose();
@@ -1244,13 +1370,21 @@ class _DemoMediaState extends State<_DemoMedia> {
       child: AspectRatio(
         aspectRatio: 16 / 9,
         child: switch ((controller, videoId)) {
-          (final YoutubePlayerController controller, _) => Overlay(
-              initialEntries: [
-                OverlayEntry(
-                  builder: (_) => YoutubePlayer(
-                    controller: controller,
-                    aspectRatio: 16 / 9,
-                    backgroundColor: Colors.black,
+          (final YoutubePlayerController controller, final String videoId) =>
+            Stack(
+              fit: StackFit.expand,
+              children: [
+                const ColoredBox(color: Colors.black),
+                // Not while the fullscreen page has the web view.
+                if (!_fullScreenOpen) _webView(controller),
+                // The thumbnail the tap landed on, until the clip is moving.
+                // Touches pass through it: if YouTube wants a tap of its own
+                // to start, its play button is right underneath.
+                IgnorePointer(
+                  child: AnimatedOpacity(
+                    opacity: _started ? 0 : 1,
+                    duration: const Duration(milliseconds: 200),
+                    child: _thumbnail(videoId),
                   ),
                 ),
               ],
@@ -1260,13 +1394,7 @@ class _DemoMediaState extends State<_DemoMedia> {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  // The clip's own thumbnail, so the still the page shows is
-                  // the frame the video opens on.
-                  Image.network(
-                    'https://img.youtube.com/vi/$videoId/hqdefault.jpg',
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => _still(),
-                  ),
+                  _thumbnail(videoId),
                   const _PlayBadge(),
                 ],
               ),
@@ -1276,6 +1404,14 @@ class _DemoMediaState extends State<_DemoMedia> {
       ),
     );
   }
+
+  /// The clip's own thumbnail, so the still the page shows is the frame the
+  /// video opens on.
+  Widget _thumbnail(String videoId) => Image.network(
+        'https://img.youtube.com/vi/$videoId/hqdefault.jpg',
+        fit: BoxFit.cover,
+        errorBuilder: (_, __, ___) => _still(),
+      );
 
   /// What stands in for the clip: the sheet's still, the exercise's own
   /// picture, or the outline that says there is no footage yet.
@@ -1295,44 +1431,22 @@ class _DemoMediaState extends State<_DemoMedia> {
   }
 }
 
-/// What a fullscreen page returns when the clip played to the end — the
-/// inline player closes rather than resuming a finished video.
-const _endedSentinel = -1.0;
-
-/// The demo, filling the screen sideways: a page of its own with its own
-/// player, started where the inline one paused. YouTube's fullscreen button
-/// here means "done" — the page pops with the position it reached, or
-/// [_endedSentinel] when the clip finished.
-/// Turns the player page sideways from the inside. The web view itself stays
-/// an ordinary portrait platform view — rotating that is exactly what iOS
-/// would not do reliably — while the page's own body is quarter-turned by
-/// CSS, which browsers hit-test through, so YouTube's controls keep working.
-/// The player is resized to the swapped dimensions and the package's resize
-/// handler is replaced with a swapped one.
-const _rotatePlayerPageJs = """
-(function () {
-  var body = document.body;
-  body.style.position = 'absolute';
-  body.style.transformOrigin = 'left top';
-  body.style.transform = 'rotate(90deg) translateY(-100%)';
-  function fit() {
-    var w = window.innerWidth, h = window.innerHeight;
-    body.style.width = h + 'px';
-    body.style.height = w + 'px';
-    if (window.player && player.setSize) player.setSize(h, w);
-  }
-  window.onresize = fit;
-  fit();
-})();
-""";
-
+/// The demo filling the screen, sideways: the same web view the exercise
+/// page was showing, handed over as [child] and re-parented here for as long
+/// as this page is open. The page
+/// owns nothing of the player — it is a black screen that hosts the web view
+/// and hides the system bars — and every way of leaving goes through
+/// [onClose], which takes the web view back.
+///
+/// The page is portrait; the sideways-ness happens inside the web view,
+/// which [_rotatePlayerPageJs] quarter-turns.
 class _FullscreenDemoPage extends StatefulWidget {
-  final String videoId;
-  final double startSeconds;
+  final Widget child;
+  final VoidCallback onClose;
 
   const _FullscreenDemoPage({
-    required this.videoId,
-    required this.startSeconds,
+    required this.child,
+    required this.onClose,
   });
 
   @override
@@ -1340,69 +1454,44 @@ class _FullscreenDemoPage extends StatefulWidget {
 }
 
 class _FullscreenDemoPageState extends State<_FullscreenDemoPage> {
-  late final YoutubePlayerController _controller;
-  StreamSubscription<YoutubePlayerValue>? _stateSubscription;
-  bool _shelfHidden = false;
-  bool _closing = false;
+  Timer? _settleTimer;
+  bool _settled = false;
 
   @override
   void initState() {
     super.initState();
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
-
-    _controller = _createDemoController(
-      videoId: widget.videoId,
-      startSeconds: widget.startSeconds,
-    )..setFullScreenListener((_) => _close());
-    _stateSubscription = _controller.stream.listen((value) {
-      if (value.playerState == PlayerState.ended && mounted) {
-        Navigator.of(context).pop(_endedSentinel);
-        return;
-      }
-      if (!_shelfHidden) {
-        _shelfHidden = true;
-        _controller.webViewController
-          ..runJavaScript(_hideSuggestionShelfJs)
-          ..runJavaScript(_rotatePlayerPageJs);
-      }
+    _settleTimer = Timer(_fullscreenSettle, () {
+      if (mounted) setState(() => _settled = true);
     });
-  }
-
-  Future<void> _close() async {
-    if (_closing) return;
-    _closing = true;
-    final position = await _controller.currentTime;
-    if (mounted) Navigator.of(context).pop(position);
   }
 
   @override
   void dispose() {
+    _settleTimer?.cancel();
     SystemChrome.setEnabledSystemUIMode(
       SystemUiMode.manual,
       overlays: SystemUiOverlay.values,
     );
-    _stateSubscription?.cancel();
-    _controller.close();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    // The page is portrait; the sideways-ness happens inside the web view,
-    // which [_rotatePlayerPageJs] quarter-turns — rotating the platform view
-    // itself is what iOS would not do. Out here the player is only asked to
-    // fill the screen, whatever shape that is: the aspect ratio handed over
-    // is the screen's own, and the rotated page inside decides what the
-    // video fills.
-    return Scaffold(
-      backgroundColor: Colors.black,
-      body: LayoutBuilder(
-        builder: (context, constraints) => YoutubePlayer(
-          controller: _controller,
-          aspectRatio: constraints.maxWidth / constraints.maxHeight,
-          backgroundColor: Colors.black,
-          autoFullScreen: false,
-          enableFullScreenOnVerticalDrag: false,
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) widget.onClose();
+      },
+      child: Scaffold(
+        backgroundColor: Colors.black,
+        body: Stack(
+          fit: StackFit.expand,
+          children: [
+            widget.child,
+            if (!_settled)
+              const IgnorePointer(child: ColoredBox(color: Colors.black)),
+          ],
         ),
       ),
     );
