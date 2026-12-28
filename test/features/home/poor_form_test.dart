@@ -224,8 +224,8 @@ void main() {
       );
       expect(mark, findsOneWidget);
       expect(find.bySemanticsLabel('Set 1 done, poor form'), findsOneWidget);
-      // The menu has been used once: the line that teaches it is gone.
-      expect(find.text(hint), findsNothing);
+      // The line that teaches the menu stays, used or not.
+      expect(find.text(hint), findsOneWidget);
 
       await holdAndPick(
         tester,

@@ -24,7 +24,6 @@ import '../../data/services/exercise_log_service.dart';
 import '../../data/services/exercise_progression_service.dart';
 import '../../data/services/live_activity_service.dart';
 import '../../data/services/onboarding_service.dart';
-import '../../data/services/poor_form_hint_service.dart';
 import '../../data/services/progress_service.dart';
 import '../../data/services/training_program_store_service.dart';
 import '../../data/services/user_profile_service.dart';
@@ -156,8 +155,6 @@ class _LiveWorkoutViewState extends State<LiveWorkoutView>
   /// Whether the line that teaches press and hold on the tick is still due.
   /// It sits under the exercise a set was last ticked on (the first one until
   /// then), and goes for good once a form has been picked that way.
-  final _poorFormHintService = PoorFormHintService();
-  bool _showPoorFormHint = false;
 
   /// Number of reps fields currently focused; drives the hide-keyboard button.
   int _repFocusCount = 0;
@@ -212,9 +209,6 @@ class _LiveWorkoutViewState extends State<LiveWorkoutView>
         item.exercise.id: _initialSetDrafts(item),
     };
     _setWakelock(true);
-    _poorFormHintService.beginWorkout().then((show) {
-      if (show && mounted) setState(() => _showPoorFormHint = true);
-    });
     _restoreDraft();
     _loadProgressMap();
     _loadRestPreferences();
@@ -933,10 +927,6 @@ class _LiveWorkoutViewState extends State<LiveWorkoutView>
       for (final set in _setsFor(item))
         set.number == number ? set.copyWith(poorForm: poorForm) : set,
     ]);
-    if (_showPoorFormHint) {
-      setState(() => _showPoorFormHint = false);
-      unawaited(_poorFormHintService.markUsed());
-    }
   }
 
   /// Opens the full-screen hold timer for a timed set and, if the user logs
@@ -1813,10 +1803,12 @@ class _LiveWorkoutViewState extends State<LiveWorkoutView>
                                 number,
                                 poorForm: poorForm,
                               ),
-                              showPoorFormHint: _showPoorFormHint &&
-                                  (_lastLoggedExerciseId ??
-                                          _sessionItems.first.exercise.id) ==
-                                      _sessionItems[i].exercise.id,
+                              // In every workout, under the exercise being
+                              // trained: the one the lock screen names.
+                              showPoorFormHint: identical(
+                                _currentItemForActivity(),
+                                _sessionItems[i],
+                              ),
                               onRepFocusChanged: _onRepFocusChanged,
                               onAddSet: () => _addSet(_sessionItems[i]),
                               onRestTap: () =>
