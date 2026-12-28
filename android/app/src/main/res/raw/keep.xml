@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Resources that only Dart names, so the release build's resource shrinker
+  finds no reference to them and would drop them. Without rest_over the
+  notifications plugin refuses every rest-over notification (invalid_sound):
+  no chime and no banner in a release build, while a debug build works.
+-->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@raw/rest_over" />
