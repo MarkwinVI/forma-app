@@ -465,11 +465,19 @@ class _TreePainter extends CustomPainter {
           canvas.drawCircle(at, 0.9, dot);
         }
       }
-      final top = math.max(band.top, 2.0);
-      final bottom = math.min(band.bottom, size.height - 2);
-      // A name too long for its level is cut short, at the same size as
-      // the others. A level with no room for a few letters goes unnamed.
-      final room = bottom - top - 8;
+      // A name is centred on its level and kept inside it, clear of the
+      // dotted lines. The highest and lowest levels have no line on their
+      // outer side, only the empty margin of the page, so their names may
+      // run out into it: a one-step level at the top of a tree still gets
+      // its whole name.
+      final highest = identical(band, layout.bands.last);
+      final lowest = identical(band, layout.bands.first);
+      final top = highest ? 2.0 : math.max(band.top, 2.0) + 4;
+      final bottom =
+          lowest ? size.height - 2 : math.min(band.bottom, size.height - 2) - 4;
+      // A name too long for the room it has is cut short, at the same size
+      // as the others. A level with no room for a few letters goes unnamed.
+      final room = bottom - top;
       if (room < _leastLevelName) continue;
       final name = _text(
         band.level.caption,
@@ -477,9 +485,13 @@ class _TreePainter extends CustomPainter {
         maxWidth: room,
       );
       named = true;
+      final half = name.width / 2;
+      final centre = ((band.top + band.bottom) / 2)
+          .clamp(top + half, math.max(top + half, bottom - half))
+          .toDouble();
       canvas
         ..save()
-        ..translate(_levelEdge, (top + bottom) / 2 + name.width / 2)
+        ..translate(_levelEdge, centre + half)
         ..rotate(-math.pi / 2);
       name.paint(canvas, Offset.zero);
       canvas.restore();
